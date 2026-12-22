@@ -81,7 +81,7 @@ The backup files still contain a bug that has since been fixed (see below) and a
 | show attenuation (dB) as colour | colour map of the attenuation |
 | array focused on the source | colour map shows the array attenuation (delay-and-sum) instead of plain distance loss |
 | signal frequency | 200 Hz – 10 kHz, with the wavelength λ shown |
-| broadband | averages over 0.5·f to 1.5·f; in the scope the bursts become short |
+| broadband | averages over 0.5·f to 1.5·f; the bursts keep their 0.5 s width |
 | Reset τ = 0 | sets all time differences to zero |
 
 ### Scope (bottom)

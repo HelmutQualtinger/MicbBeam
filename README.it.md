@@ -81,7 +81,7 @@ I file di backup contengono ancora un errore nel frattempo corretto (vedi sotto)
 | show attenuation (dB) as colour | mappa a colori dell'attenuazione |
 | array focused on the source | la mappa mostra l'attenuazione dell'array (delay-and-sum) invece della sola attenuazione con la distanza |
 | signal frequency | 200 Hz – 10 kHz, con indicazione della lunghezza d'onda λ |
-| broadband | media su 0,5·f – 1,5·f; nell'oscilloscopio i burst diventano brevi |
+| broadband | media su 0,5·f – 1,5·f; i burst mantengono la larghezza di 0,5 s |
 | Reset τ = 0 | azzera tutte le differenze di tempo |
 
 ### Oscilloscopio (in basso)

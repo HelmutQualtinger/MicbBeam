@@ -81,7 +81,7 @@ Die Backup-Dateien enthalten noch einen behobenen Fehler (siehe unten) und sind 
 | show attenuation (dB) as colour | Farbkarte der Dämpfung |
 | array focused on the source | Farbkarte zeigt die Array-Dämpfung (Delay-and-Sum) statt der reinen Abstandsdämpfung |
 | signal frequency | 200 Hz – 10 kHz, mit Anzeige der Wellenlänge λ |
-| broadband | mittelt über 0,5·f bis 1,5·f; im Oszilloskop werden die Bursts kurz |
+| broadband | mittelt über 0,5·f bis 1,5·f; die Bursts behalten ihre Breite von 0,5 s |
 | Reset τ = 0 | setzt alle Laufzeitdifferenzen auf null |
 
 ### Oszilloskop (unten)
