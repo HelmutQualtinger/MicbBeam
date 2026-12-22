@@ -1,4 +1,4 @@
-**English** · [Deutsch](README.de.md) · [Italiano](README.it.md)
+**🇬🇧 English** · [🇩🇪 Deutsch](README.de.md) · [🇮🇹 Italiano](README.it.md)
 
 # MicbBeam – 4-microphone array: time differences, localisation and focusing
 

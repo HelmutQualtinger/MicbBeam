@@ -1,4 +1,4 @@
-[English](README.md) · **Deutsch** · [Italiano](README.it.md)
+[🇬🇧 English](README.md) · **🇩🇪 Deutsch** · [🇮🇹 Italiano](README.it.md)
 
 # MicbBeam – 4-Mikrofon-Array: Laufzeitdifferenzen, Ortung und Fokussierung
 
