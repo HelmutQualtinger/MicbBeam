@@ -27,11 +27,11 @@ Die Datei läuft direkt im Browser (getestet mit Brave und Chrome), ein Webserve
 
 <br clear="right">
 
-## Radio als Tonquelle
+## Tonausgabe (synthetische Töne und Radio)
 
-Sender wählen (Ö1, Ö2 Wien, Ö3, SRF 1/2/3, Rai Radio 1/2/3) und **▶ play** drücken. Der Stereo-Stream wird zu Mono summiert (L + R), je Mikrofon eine Kopie um dessen Ankunftszeit verzögert (aus den τ-Reglern oder einem Klick auf die Ebene; das früheste Mikrofon erhält 0 µs); die vier Kopien werden summiert (÷ 4) und über den Lautsprecher des Rechners ausgegeben. Bei allen τ = 0 bleibt der Klang unverändert; mit echten Delays hört man den Kammfiltereffekt des Arrays. Die Streams werden direkt im Browser abgespielt (sie müssen Cross-Origin-Zugriff erlauben); der Rai-Streamhost ist direkt eingetragen, weil dessen Redirect keine CORS-Header sendet.
+**▶ play** gibt das unter *signal shape* gewählte Signal über den Lautsprecher aus: die synthetischen Töne (Dauersinus, Dauerdreieck, Glockenburst, Dreiecksburst; Bursts wiederholen sich alle 0,6 s) oder einen **Radiosender** (Ö1, Ö2 Wien, Ö3, SRF 1/2/3, Rai Radio 1/2/3). Ein Stereo-Stream wird zu Mono summiert (L + R). Jedes Mikrofon erhält eine Kopie, verzögert um die Laufzeit vom Testpunkt (Mausposition) plus die Steering-Delays, falls aktiv, gewichtet mit 1/r; die vier Kopien werden summiert. Das ist dieselbe SUM/4-Kurve wie im Oszilloskop; der Klang ändert sich daher mit der Maus: Fokuspunkt = voller Pegel, andere Punkte = gedämpft und kammgefiltert.
 
-Das Oszilloskop kann den Sender ebenfalls zeigen: Signalform **radio station** wählen. Es zeigt einen Ausschnitt des Streams (4-mal pro Sekunde aktualisiert) in den vier Mikrofonkanälen, verschoben um die geometrischen Laufzeiten vom Testpunkt (plus Steering-Delays, falls aktiv), und die Summe.
+Im Oszilloskop zeigt **radio station** einen Ausschnitt des Streams (4-mal pro Sekunde aktualisiert) in den vier Kanälen und der Summe. Die Streams werden direkt im Browser abgespielt (sie müssen Cross-Origin-Zugriff erlauben); der Rai-Streamhost ist direkt eingetragen, weil dessen Redirect keine CORS-Header sendet.
 
 ## Dateien
 
