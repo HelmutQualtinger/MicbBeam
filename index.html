@@ -26,6 +26,10 @@
   #cv{flex:1 1 auto;height:0;min-height:0;touch-action:none}
   #scope{flex:none;height:320px;border-top:2px solid #333}
   .row{font-size:13px;margin:8px 0}
+  details.fold{border:1px solid #ddd;border-radius:6px;padding:4px 10px;margin:10px 0;background:#fafbfc}
+  details.fold>summary{cursor:pointer;font-size:14px;padding:4px 0}
+  details.fold .tausum{display:block;font-size:12px;font-weight:400;color:#555;margin:2px 0 0 18px;font-family:ui-monospace,monospace}
+  details.fold[open] .tausum{display:none}
   button{padding:4px 10px}
 </style>
 </head>
@@ -35,8 +39,11 @@
   <p class="small"><a href="https://github.com/HelmutQualtinger/MicbBeam#readme" target="_blank" rel="noopener">README – description, controls and formulas</a>
      · <a href="https://github.com/HelmutQualtinger/MicbBeam" target="_blank" rel="noopener">GitHub repository (source code)</a></p>
   <p class="small">Mics sit on a square, side <b id="sidev0">10</b> cm. Each arrival-time difference τ<sub>ij</sub> = t<sub>i</sub> − t<sub>j</sub> restricts the source to one hyperbola branch (r<sub>i</sub> − r<sub>j</sub> = c·τ<sub>ij</sub>, c = 343 m/s). Positive τ<sub>ij</sub> → mic j hears it first. 4 mics give 6 pairs, of which 3 are independent.</p>
-  <div id="rulers"></div>
-  <div class="row"><label><input type="checkbox" id="cons" checked> keep consistent (only τ12, τ23, τ34 free; others = sums)</label></div>
+  <details id="rulersBox" class="fold">
+    <summary><b>Delay differences τ</b> <span id="tauSum" class="tausum"></span></summary>
+    <div id="rulers"></div>
+    <div class="row"><label><input type="checkbox" id="cons" checked> keep consistent (only τ12, τ23, τ34 free; others = sums)</label></div>
+  </details>
   <div class="row"><b>Mic spacing</b> (square side): <b id="sidev">10</b> cm
      <span style="color:#666;font-size:12px">– bigger aperture → narrower focus</span><br>
      <input type="range" id="sideLen" min="2" max="100" step="1" value="10" style="width:100%"><br>
@@ -119,6 +126,9 @@ function refresh(){
     const dl=Math.max(-(p.d-0.05),Math.min(p.d-0.05,ds));
     p.delta=dl; p.a=Math.abs(dl)/2; p.b=Math.sqrt((p.d/2)**2-p.a**2); p.sgn=dl>=0?1:-1;
   });
+  // compact read-out shown in the collapsed header
+  document.getElementById('tauSum').textContent=pairs.slice(0,3)
+    .map(p=>`τ${p.i+1}${p.j+1} ${p.tau>=0?'+':''}${p.tau.toFixed(0)}`).join(' · ')+' µs';
   compute();
 }
 
