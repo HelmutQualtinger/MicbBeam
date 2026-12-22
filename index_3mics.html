@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>3-Microphone TDOA – Hyperbolas</title>
+<style>
+  body{margin:0;font-family:system-ui,sans-serif;background:#f6f7f9;color:#222;display:flex;height:100vh}
+  #side{width:380px;padding:16px;box-sizing:border-box;overflow:auto;background:#fff;border-right:1px solid #ddd}
+  h1{font-size:18px;margin:0 0 8px}
+  p.small{font-size:12px;color:#555;margin:6px 0}
+  .ruler{margin:16px 0 6px}
+  .ruler label{display:flex;justify-content:space-between;font-size:13px;font-weight:600}
+  .rwrap{position:relative;height:44px;margin-top:4px}
+  .ticks{position:absolute;left:8px;right:8px;top:22px;height:14px;
+    background:
+      repeating-linear-gradient(90deg,#444 0 1px,transparent 1px calc(100%/20)) bottom/100% 14px no-repeat,
+      repeating-linear-gradient(90deg,#999 0 1px,transparent 1px calc(100%/100)) bottom/100% 7px no-repeat;
+    border-bottom:1px solid #444}
+  .ticks::after{content:"";position:absolute;right:0;top:0;bottom:0;width:1px;background:#444}
+  .rwrap input{position:absolute;left:0;right:0;top:0;width:100%;margin:0;background:transparent}
+  .ends{display:flex;justify-content:space-between;font-size:11px;color:#666}
+  #info{font-size:13px;margin-top:12px;padding:8px;border-radius:6px;background:#eef3f8}
+  #info.bad{background:#fdeceb}
+  #main{flex:1;position:relative}
+  canvas{width:100%;height:100%;display:block}
+  .row{font-size:13px;margin:8px 0}
+  button{padding:4px 10px}
+</style>
+</head>
+<body>
+<div id="side">
+  <h1>3 microphones – time-difference rulers</h1>
+  <p class="small">Mics sit on an equilateral triangle, side 10 cm. Each arrival-time difference τ<sub>ij</sub> = t<sub>i</sub> − t<sub>j</sub> restricts the source to one hyperbola branch (r<sub>i</sub> − r<sub>j</sub> = c·τ<sub>ij</sub>, c = 343 m/s). Positive τ<sub>ij</sub> → mic j hears it first.</p>
+  <div id="rulers"></div>
+  <div class="row"><label><input type="checkbox" id="cons" checked> keep consistent (τ13 = τ12 + τ23)</label></div>
+  <div class="row"><label><input type="checkbox" id="anim" checked> animate wavefront</label>
+     &nbsp; zoom <input type="range" id="zoom" min="1" max="40" step="0.5" value="16" style="width:110px"></div>
+  <div class="row"><button id="reset">Reset τ = 0</button> <span style="color:#666;font-size:12px">or click/drag on the plane to place a source</span></div>
+  <div class="row"><label><input type="checkbox" id="errOn" checked> show uncertainty area</label><br>
+     delay error ±<input type="range" id="err" min="0" max="50" step="1" value="10" style="width:140px"> <b id="errv">10</b> µs
+     <span style="color:#666">(= ±<span id="errcm">0.34</span> cm path)</span></div>
+  <div id="band" class="row" style="background:#fff6e0;padding:8px;border-radius:6px"></div>
+  <div id="info"></div>
+</div>
+<div id="main"><canvas id="cv"></canvas></div>
+
+<script>
+const C = 0.0343;                 // speed of sound in cm/µs
+const D = 10, H = D*Math.sqrt(3)/2;
+const TMAX = Math.floor(D/C) - 1; // max |τ| in µs (≈290)
+const mics = [{x:-D/2,y:-H/3,n:'M1'},{x:D/2,y:-H/3,n:'M2'},{x:0,y:2*H/3,n:'M3'}];
+const pairs = [
+  {i:0,j:1,col:'#e4572e',id:'t12',name:'τ12 (M1–M2)',tau:0},
+  {i:1,j:2,col:'#2a9d8f',id:'t23',name:'τ23 (M2–M3)',tau:0},
+  {i:0,j:2,col:'#3a6ea5',id:'t13',name:'τ13 (M1–M3)',tau:0},
+];
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+let W=0,Hh=0,dpr=1, scale=16, bandDirty=true, bandCv=document.createElement('canvas'), bandTxt='';
+
+// ---- UI: rulers
+const rulers = document.getElementById('rulers');
+pairs.forEach(p=>{
+  const d=document.createElement('div'); d.className='ruler';
+  d.innerHTML=`<label style="color:${p.col}"><span>${p.name}</span><span id="${p.id}v"></span></label>
+   <div class="rwrap"><div class="ticks"></div>
+   <input type="range" id="${p.id}" min="${-TMAX}" max="${TMAX}" step="0.1" value="0"></div>
+   <div class="ends"><span>← M${p.i+1} first</span><span>0</span><span>M${p.j+1} first →</span></div>`;
+  rulers.appendChild(d);
+  p.el=d.querySelector('input'); p.out=d.querySelector('span:last-child');
+  p.el.addEventListener('input',()=>{ clicked=null; p.tau=+p.el.value; if(p.id!=='t13') enforce(); refresh(); });
+});
+const cons=document.getElementById('cons');
+cons.addEventListener('change',()=>{enforce();refresh();});
+document.getElementById('zoom').addEventListener('input',e=>{scale=+e.target.value;bandDirty=true;});
+document.getElementById('reset').onclick=()=>{clicked=null;pairs.forEach(p=>p.tau=0);refresh();};
+function enforce(){
+  if(cons.checked){ pairs[2].tau=Math.max(-TMAX,Math.min(TMAX,pairs[0].tau+pairs[1].tau)); }
+  pairs[2].el.disabled=cons.checked;
+}
+['err','errOn'].forEach(id=>document.getElementById(id).addEventListener('input',()=>{bandDirty=true;}));
+function refresh(){
+  bandDirty=true;
+  pairs.forEach(p=>{
+    p.el.value=p.tau;
+    p.out=document.getElementById(p.id+'v');
+    const ds=p.tau*C;
+    p.out.textContent=`${p.tau>=0?'+':''}${p.tau.toFixed(1)} µs  (Δs = ${ds>=0?'+':''}${ds.toFixed(2)} cm)`;
+    let dl=Math.max(-(D-0.05),Math.min(D-0.05,ds));
+    p.delta=dl; p.a=Math.abs(dl)/2; p.b=Math.sqrt((D/2)**2-p.a**2); p.sgn=dl>=0?1:-1;
+  });
+  compute();
+}
+
+// ---- geometry
+function curvePt(p,t){
+  const A=mics[p.i],B=mics[p.j];
+  const mx=(A.x+B.x)/2,my=(A.y+B.y)/2,ux=(B.x-A.x)/D,uy=(B.y-A.y)/D;
+  const x=p.sgn*p.a*Math.cosh(t), y=p.b*Math.sinh(t);
+  return [mx+x*ux-y*uy, my+x*uy+y*ux];
+}
+function g(p,x,y){
+  const A=mics[p.i],B=mics[p.j];
+  return Math.hypot(x-A.x,y-A.y)-Math.hypot(x-B.x,y-B.y)-p.delta;
+}
+function tRange(p){ return Math.asinh(600/Math.max(p.b,0.3)); }
+let curves=[], inters=[], source=null, residual=null;
+function compute(){
+  curves=pairs.map(p=>{
+    const T=tRange(p),pts=[],N=1500;
+    for(let k=0;k<=N;k++){const t=-T+2*T*k/N;pts.push([...curvePt(p,t),t]);}
+    return pts;
+  });
+  inters=[];
+  for(let a=0;a<3;a++)for(let b=a+1;b<3;b++){
+    const pa=pairs[a],pb=pairs[b],pts=curves[a];
+    for(let k=0;k<pts.length-1;k++){
+      const g0=g(pb,pts[k][0],pts[k][1]),g1=g(pb,pts[k+1][0],pts[k+1][1]);
+      if(g0===0||g0*g1<0){
+        let lo=pts[k][2],hi=pts[k+1][2],glo=g0;
+        for(let it=0;it<40;it++){
+          const m=(lo+hi)/2,[x,y]=curvePt(pa,m),gm=g(pb,x,y);
+          if(glo*gm<=0)hi=m;else{lo=m;glo=gm;}
+        }
+        const [x,y]=curvePt(pa,(lo+hi)/2);
+        if(Math.abs(x)<600&&Math.abs(y)<600){
+          const third=[0,1,2].find(q=>q!==a&&q!==b);
+          inters.push({x,y,a,b,res:Math.abs(g(pairs[third],x,y))});
+        }
+      }
+    }
+  }
+  // best common point: smallest residual w.r.t. the third curve
+  source=null;residual=null;
+  inters.forEach(q=>{ if(residual===null||q.res<residual){residual=q.res;source=q;} });
+  const ok=source&&residual<0.15;
+  const info=document.getElementById('info');
+  info.className=ok?'':'bad';
+  info.innerHTML = ok
+    ? `<b>All three curves cut in one point</b><br>x = ${source.x.toFixed(2)} cm, y = ${source.y.toFixed(2)} cm<br>
+       r1 = ${Math.hypot(source.x-mics[0].x,source.y-mics[0].y).toFixed(2)} cm,
+       r2 = ${Math.hypot(source.x-mics[1].x,source.y-mics[1].y).toFixed(2)} cm,
+       r3 = ${Math.hypot(source.x-mics[2].x,source.y-mics[2].y).toFixed(2)} cm`
+    : `<b>No common intersection</b> – ${inters.length} pairwise cut(s) only.<br>The three delays are inconsistent (need τ13 = τ12 + τ23), or the delay lies outside the physically possible range.`;
+  if(!ok) source=null;
+  if(clicked){
+    const t=clicked.rr.map(r=>r/C);
+    info.innerHTML+=`<hr style="border:0;border-top:1px solid #bbb">
+      <b>Clicked point</b> (${clicked.x.toFixed(2)}, ${clicked.y.toFixed(2)}) cm<br>
+      distances: r1 = ${clicked.rr[0].toFixed(2)}, r2 = ${clicked.rr[1].toFixed(2)}, r3 = ${clicked.rr[2].toFixed(2)} cm<br>
+      travel times: t1 = ${t[0].toFixed(1)}, t2 = ${t[1].toFixed(1)}, t3 = ${t[2].toFixed(1)} µs<br>
+      τ12 = t1−t2 = ${(t[0]-t[1]).toFixed(1)} µs<br>
+      τ23 = t2−t3 = ${(t[1]-t[2]).toFixed(1)} µs<br>
+      τ13 = t1−t3 = ${(t[0]-t[2]).toFixed(1)} µs`;
+  }
+}
+
+// ---- interaction: place a source
+function setSource(ev){
+  const r=cv.getBoundingClientRect();
+  const x=(ev.clientX-r.left-W/2)/scale, y=-(ev.clientY-r.top-Hh/2)/scale;
+  const rr=mics.map(m=>Math.hypot(x-m.x,y-m.y));
+  const cl=v=>Math.max(-TMAX,Math.min(TMAX,Math.round(v/C*10)/10));
+  clicked={x,y,rr};
+  pairs[0].tau=cl(rr[0]-rr[1]); pairs[1].tau=cl(rr[1]-rr[2]); pairs[2].tau=cl(rr[0]-rr[2]);
+  refresh();
+}
+let drag=false, clicked=null;
+cv.addEventListener('mousedown',e=>{drag=true;setSource(e);});
+addEventListener('mousemove',e=>{if(drag)setSource(e);});
+addEventListener('mouseup',()=>drag=false);
+
+// ---- drawing
+function resize(){
+  dpr=devicePixelRatio||1;const r=cv.getBoundingClientRect();
+  bandDirty=true;W=r.width;Hh=r.height;cv.width=W*dpr;cv.height=Hh*dpr;
+}
+addEventListener('resize',resize);
+const X=x=>W/2+x*scale, Y=y=>Hh/2-y*scale;
+
+function computeBand(){
+  const errUs=+document.getElementById('err').value, on=document.getElementById('errOn').checked;
+  document.getElementById('errv').textContent=errUs;
+  document.getElementById('errcm').textContent=(errUs*C).toFixed(2);
+  bandCv.width=Math.max(1,Math.round(W));bandCv.height=Math.max(1,Math.round(Hh));
+  const bc=bandCv.getContext('2d'),box=document.getElementById('band');
+  bc.clearRect(0,0,bandCv.width,bandCv.height);
+  if(!on){box.style.display='none';return;}
+  box.style.display='block';
+  const e=errUs*C, st=3, cell=st/scale;
+  let n=0,edge=0,x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+  bc.fillStyle='rgba(255,170,0,0.35)';
+  for(let py=0;py<Hh;py+=st)for(let px=0;px<W;px+=st){
+    const x=(px+st/2-W/2)/scale, y=-(py+st/2-Hh/2)/scale;
+    const r0=Math.hypot(x-mics[0].x,y-mics[0].y),r1=Math.hypot(x-mics[1].x,y-mics[1].y),r2=Math.hypot(x-mics[2].x,y-mics[2].y);
+    if(Math.abs(r0-r1-pairs[0].delta)<=e&&Math.abs(r1-r2-pairs[1].delta)<=e&&Math.abs(r0-r2-pairs[2].delta)<=e){
+      bc.fillRect(px,py,st,st);n++;
+      if(px===0||py===0||px+st>=W||py+st>=Hh)edge++;
+      x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);
+    }
+  }
+  const area=n*cell*cell;
+  box.innerHTML = n===0
+    ? `<b>Uncertainty area (±${errUs} µs on each delay)</b><br>no point of the visible plane is compatible with all three delays.`
+    : `<b>Possible source area (±${errUs} µs on each delay)</b><br>
+       ${edge>0?'≥ ':''}<b>${area.toFixed(area<10?3:1)} cm²</b>${edge>0?' (clipped by the view – region is open/unbounded, zoom out)':''}<br>
+       x: ${x0.toFixed(2)} … ${x1.toFixed(2)} cm &nbsp; y: ${y0.toFixed(2)} … ${y1.toFixed(2)} cm<br>
+       <span style="color:#666;font-size:12px">All points where each |rᵢ−rⱼ − c·τᵢⱼ| ≤ ${e.toFixed(2)} cm.</span>`;
+}
+function draw(ts){
+  if(bandDirty){bandDirty=false;computeBand();}
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,W,Hh);
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,W,Hh);
+  // grid every 1 cm (light) / 5 cm (dark)
+  const ext=Math.ceil(Math.max(W,Hh)/scale/2)+1;
+  for(let k=-ext;k<=ext;k++){
+    const st=scale<5?20:scale<10?5:1; if(k%st!==0)continue; ctx.strokeStyle=k%5===0?'#d4d8de':'#eef0f3';ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(X(k),0);ctx.lineTo(X(k),Hh);ctx.moveTo(0,Y(k));ctx.lineTo(W,Y(k));ctx.stroke();
+    if(k%Math.max(5,st)===0&&k!==0){ctx.fillStyle='#889';ctx.font='10px sans-serif';ctx.fillText(k+' cm',X(k)+2,Y(0)-3);ctx.fillText(k+'',X(0)+3,Y(k)-2);}
+  }
+  // triangle
+  ctx.strokeStyle='#555';ctx.lineWidth=1.5;ctx.setLineDash([5,4]);ctx.beginPath();
+  mics.forEach((m,k)=>k?ctx.lineTo(X(m.x),Y(m.y)):ctx.moveTo(X(m.x),Y(m.y)));ctx.closePath();ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle='#555';ctx.font='11px sans-serif';
+  ctx.fillText('10 cm',X(0)-14,Y(-H/3)+14);
+
+  if(document.getElementById('errOn').checked)ctx.drawImage(bandCv,0,0,W,Hh);
+  // hyperbolas
+  pairs.forEach((p,k)=>{
+    ctx.strokeStyle=p.col;ctx.lineWidth=2.2;ctx.beginPath();
+    curves[k].forEach((q,n)=>n?ctx.lineTo(X(q[0]),Y(q[1])):ctx.moveTo(X(q[0]),Y(q[1])));ctx.stroke();
+  });
+
+  // wavefront animation
+  if(source&&document.getElementById('anim').checked){
+    const rr=mics.map(m=>Math.hypot(source.x-m.x,source.y-m.y));
+    const speed=6,tmax=(Math.max(...rr)+4)/speed;           // cm/s (slowed down for display)
+    const t=((ts/1000)%(tmax+0.8));
+    const R=t*speed;
+    ctx.strokeStyle='rgba(230,150,0,.8)';ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(X(source.x),Y(source.y),R*scale,0,7);ctx.stroke();
+    mics.forEach((m,k)=>{
+      const since=(R-rr[k])/speed;
+      if(since>=0&&since<0.6){
+        ctx.fillStyle=`rgba(230,150,0,${0.6*(1-since/0.6)})`;
+        ctx.beginPath();ctx.arc(X(m.x),Y(m.y),(10+since*40),0,7);ctx.fill();
+      }
+    });
+  }
+
+  // intersections
+  inters.forEach(q=>{
+    const common=source&&Math.abs(q.x-source.x)<0.05&&Math.abs(q.y-source.y)<0.05&&residual<0.15;
+    ctx.fillStyle=common?'#000':'#fff';ctx.strokeStyle='#000';ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.arc(X(q.x),Y(q.y),common?6:4,0,7);ctx.fill();ctx.stroke();
+  });
+  if(source){
+    ctx.strokeStyle='#000';ctx.lineWidth=1.5;ctx.beginPath();
+    ctx.moveTo(X(source.x)-12,Y(source.y));ctx.lineTo(X(source.x)+12,Y(source.y));
+    ctx.moveTo(X(source.x),Y(source.y)-12);ctx.lineTo(X(source.x),Y(source.y)+12);ctx.stroke();
+    ctx.fillStyle='#000';ctx.font='bold 12px sans-serif';
+    ctx.fillText(`source (${source.x.toFixed(1)}, ${source.y.toFixed(1)}) cm`,X(source.x)+10,Y(source.y)-10);
+  }
+
+  // mics
+  mics.forEach(m=>{
+    ctx.fillStyle='#222';ctx.beginPath();ctx.arc(X(m.x),Y(m.y),7,0,7);ctx.fill();
+    ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(X(m.x),Y(m.y),3,0,7);ctx.fill();
+    ctx.fillStyle='#000';ctx.font='bold 13px sans-serif';ctx.fillText(m.n,X(m.x)+10,Y(m.y)+16);
+  });
+
+  // legend
+  ctx.font='12px sans-serif';
+  pairs.forEach((p,k)=>{ctx.fillStyle=p.col;ctx.fillRect(12,12+k*18,16,4);ctx.fillStyle='#222';ctx.fillText(p.name+' hyperbola',34,18+k*18);});
+  ctx.fillStyle='rgba(255,170,0,.5)';ctx.fillRect(12,100,16,10);ctx.fillStyle='#222';ctx.fillText('possible source area',34,109);
+  ctx.fillStyle='#000';ctx.beginPath();ctx.arc(20,70,5,0,7);ctx.fill();ctx.fillStyle='#222';ctx.fillText('common cut = source',34,74);
+  ctx.strokeStyle='#000';ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(20,88,4,0,7);ctx.fill();ctx.stroke();ctx.fillStyle='#222';ctx.fillText('pairwise cut',34,92);
+  requestAnimationFrame(draw);
+}
+resize();enforce();refresh();
+// start with a sample source so the cut is visible immediately
+setSource({clientX:cv.getBoundingClientRect().left+W/2+7*scale,clientY:cv.getBoundingClientRect().top+Hh/2-9*scale});
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>

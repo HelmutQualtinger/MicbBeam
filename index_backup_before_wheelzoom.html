@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>4-Microphone TDOA – Hyperbolas</title>
+<style>
+  body{margin:0;font-family:system-ui,sans-serif;background:#f6f7f9;color:#222;display:flex;height:100vh}
+  #side{width:380px;padding:16px;box-sizing:border-box;overflow:auto;background:#fff;border-right:1px solid #ddd}
+  h1{font-size:18px;margin:0 0 8px}
+  p.small{font-size:12px;color:#555;margin:6px 0}
+  .ruler{margin:10px 0 2px}
+  .ruler label{display:flex;justify-content:space-between;font-size:13px;font-weight:600}
+  .rwrap{position:relative;height:36px;margin-top:2px}
+  .ticks{position:absolute;left:8px;right:8px;top:18px;height:12px;
+    background:
+      repeating-linear-gradient(90deg,#444 0 1px,transparent 1px calc(100%/20)) bottom/100% 12px no-repeat,
+      repeating-linear-gradient(90deg,#999 0 1px,transparent 1px calc(100%/100)) bottom/100% 6px no-repeat;
+    border-bottom:1px solid #444}
+  .ticks::after{content:"";position:absolute;right:0;top:0;bottom:0;width:1px;background:#444}
+  .rwrap input{position:absolute;left:0;right:0;top:0;width:100%;margin:0;background:transparent}
+  .ends{display:flex;justify-content:space-between;font-size:11px;color:#666}
+  #info{font-size:13px;margin-top:12px;padding:8px;border-radius:6px;background:#eef3f8}
+  #info.bad{background:#fdeceb}
+  #main{flex:1;position:relative;display:flex;flex-direction:column;min-width:0}
+  canvas{display:block;width:100%}
+  #cv{flex:1 1 auto;height:0;min-height:0}
+  #scope{flex:none;height:320px;border-top:2px solid #333}
+  .row{font-size:13px;margin:8px 0}
+  button{padding:4px 10px}
+</style>
+</head>
+<body>
+<div id="side">
+  <h1>4 microphones – time-difference rulers</h1>
+  <p class="small">Mics sit on a square, side <b id="sidev0">10</b> cm. Each arrival-time difference τ<sub>ij</sub> = t<sub>i</sub> − t<sub>j</sub> restricts the source to one hyperbola branch (r<sub>i</sub> − r<sub>j</sub> = c·τ<sub>ij</sub>, c = 343 m/s). Positive τ<sub>ij</sub> → mic j hears it first. 4 mics give 6 pairs, of which 3 are independent.</p>
+  <div id="rulers"></div>
+  <div class="row"><label><input type="checkbox" id="cons" checked> keep consistent (only τ12, τ23, τ34 free; others = sums)</label></div>
+  <div class="row"><b>Mic spacing</b> (square side): <b id="sidev">10</b> cm
+     <span style="color:#666;font-size:12px">– bigger aperture → narrower focus</span><br>
+     <input type="range" id="sideLen" min="2" max="100" step="1" value="10" style="width:100%"><br>
+     dB colour range 0 … <input type="range" id="dbmax" min="1" max="20" step="0.5" value="6" style="width:120px"> <b id="dbmaxv">6</b> dB</div>
+  <div class="row"><label><input type="checkbox" id="anim" checked> animate wavefront</label>
+     &nbsp; zoom <input type="range" id="zoom" min="1" max="40" step="0.5" value="16" style="width:110px"></div>
+  <div class="row"><label><input type="checkbox" id="errOn" checked> show uncertainty area</label><br>
+     delay error ±<input type="range" id="err" min="0" max="50" step="1" value="10" style="width:140px"> <b id="errv">10</b> µs
+     <span style="color:#666">(= ±<span id="errcm">0.34</span> cm path)</span></div>
+  <div class="row"><label><input type="checkbox" id="attOn" checked> show attenuation (dB) as colour</label><br>
+     <span style="color:#666;font-size:12px">Off: spherical spreading from the source, A = 20·log₁₀(r / 1 cm).</span><br>
+     <label><input type="checkbox" id="focusOn" checked> <b>array focused on the source</b> (delay-and-sum): attenuation of signals coming from any other point, relative to the focus point</label><br>
+     signal frequency <input type="range" id="freq" min="200" max="10000" step="100" value="3000" style="width:150px"> <b id="freqv">3000</b> Hz
+     <span style="color:#666">(λ = <span id="lamv">11.4</span> cm)</span><br>
+     <label><input type="checkbox" id="bb"> broadband (average over 0.5·f … 1.5·f)</label></div>
+  <div class="row"><b>Scope</b> (bottom): test pulse emitted at the point under the mouse (last position is kept).<br>
+     signal shape <select id="shape">
+       <option value="cont">continuous sine</option>
+       <option value="ctri">continuous triangle wave</option>
+       <option value="bell" selected>bell-shaped burst (Gaussian envelope)</option>
+       <option value="tri">triangular burst (triangle envelope)</option>
+     </select><br>
+     <label><input type="checkbox" id="steerOn" checked> apply steering delays (array focused on the source)</label><br>
+     <span style="color:#666;font-size:12px">Bursts: sine at the signal frequency inside an envelope; with "broadband" the envelope is short (wideband pulse). Continuous sine: matches the colour map exactly, but delays are only visible modulo one period.
+     Steered: each channel is delayed so that a pulse from the focus point lines up in all channels.</span></div>
+  <div class="row"><button id="reset">Reset τ = 0</button> <span style="color:#666;font-size:12px">or click/drag on the plane to place a source</span></div>
+  <div id="band" class="row" style="background:#fff6e0;padding:8px;border-radius:6px"></div>
+  <div id="info"></div>
+</div>
+<div id="main"><canvas id="cv"></canvas><canvas id="scope"></canvas></div>
+
+<script>
+const C = 0.0343;                 // speed of sound in cm/µs
+let S = 10;                     // square side, cm
+const mics = [{x:-S/2,y:-S/2,n:'M1'},{x:S/2,y:-S/2,n:'M2'},{x:S/2,y:S/2,n:'M3'},{x:-S/2,y:S/2,n:'M4'}];
+const cols = ['#e4572e','#2a9d8f','#8e44ad','#3a6ea5','#d98c00','#6a994e'];
+// first three = independent (chain), last three = derived sums
+const order = [[0,1],[1,2],[2,3],[0,2],[1,3],[0,3]];
+const pairs = order.map(([i,j],k)=>{
+  const d=Math.hypot(mics[i].x-mics[j].x,mics[i].y-mics[j].y);
+  return {i,j,d,col:cols[k],id:'t'+k,name:`τ${i+1}${j+1} (M${i+1}–M${j+1})`,tau:0,tmax:Math.floor(d/C)-1,free:k<3};
+});
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+let W=0,Hh=0,dpr=1, scale=16, bandDirty=true, bandCv=document.createElement('canvas'), attCv=document.createElement('canvas');
+let hover=null, drag=false, clicked=null, curves=[], inters=[], source=null, residual=null;
+const cons=document.getElementById('cons');
+const clampT=(p,v)=>Math.max(-p.tmax,Math.min(p.tmax,v));
+
+// ---- UI: rulers
+const rulers = document.getElementById('rulers');
+pairs.forEach(p=>{
+  const d=document.createElement('div'); d.className='ruler';
+  d.innerHTML=`<label style="color:${p.col}"><span>${p.name}</span><span class="val"></span></label>
+   <div class="rwrap"><div class="ticks"></div>
+   <input type="range" min="${-p.tmax}" max="${p.tmax}" step="0.1" value="0"></div>
+   <div class="ends"><span>← M${p.i+1} first</span><span>0</span><span>M${p.j+1} first →</span></div>`;
+  rulers.appendChild(d);
+  p.el=d.querySelector('input'); p.out=d.querySelector('.val');
+  p.el.addEventListener('input',()=>{ clicked=null; p.tau=+p.el.value; enforce(); refresh(); });
+});
+cons.addEventListener('change',()=>{enforce();refresh();});
+document.getElementById('zoom').addEventListener('input',e=>{scale=+e.target.value;bandDirty=true;});
+['err','errOn','attOn','focusOn','freq','bb'].forEach(id=>document.getElementById(id).addEventListener('input',()=>{bandDirty=true;}));
+document.getElementById('reset').onclick=()=>{clicked=null;pairs.forEach(p=>p.tau=0);refresh();};
+function enforce(){
+  if(cons.checked){
+    const [a,b,c,ac,bd,ad]=pairs;
+    ac.tau=clampT(ac,a.tau+b.tau); bd.tau=clampT(bd,b.tau+c.tau); ad.tau=clampT(ad,a.tau+b.tau+c.tau);
+  }
+  pairs.forEach(p=>p.el.disabled=cons.checked&&!p.free);
+}
+function refresh(){
+  bandDirty=true;
+  pairs.forEach(p=>{
+    p.el.value=p.tau;
+    const ds=p.tau*C;
+    p.out.textContent=`${p.tau>=0?'+':''}${p.tau.toFixed(1)} µs (Δs = ${ds>=0?'+':''}${ds.toFixed(2)} cm)`;
+    const dl=Math.max(-(p.d-0.05),Math.min(p.d-0.05,ds));
+    p.delta=dl; p.a=Math.abs(dl)/2; p.b=Math.sqrt((p.d/2)**2-p.a**2); p.sgn=dl>=0?1:-1;
+  });
+  compute();
+}
+
+// ---- geometry
+function curvePt(p,t){
+  const A=mics[p.i],B=mics[p.j];
+  const mx=(A.x+B.x)/2,my=(A.y+B.y)/2,ux=(B.x-A.x)/p.d,uy=(B.y-A.y)/p.d;
+  const x=p.sgn*p.a*Math.cosh(t), y=p.b*Math.sinh(t);
+  return [mx+x*ux-y*uy, my+x*uy+y*ux];
+}
+function g(p,x,y){
+  const A=mics[p.i],B=mics[p.j];
+  return Math.hypot(x-A.x,y-A.y)-Math.hypot(x-B.x,y-B.y)-p.delta;
+}
+const tRange=p=>Math.asinh(600/Math.max(p.b,0.3));
+function compute(){
+  curves=pairs.map(p=>{
+    const T=tRange(p),pts=[],N=1200;
+    for(let k=0;k<=N;k++){const t=-T+2*T*k/N;pts.push([...curvePt(p,t),t]);}
+    return pts;
+  });
+  inters=[];
+  for(let a=0;a<pairs.length;a++)for(let b=a+1;b<pairs.length;b++){
+    const pa=pairs[a],pb=pairs[b],pts=curves[a];
+    for(let k=0;k<pts.length-1;k++){
+      const g0=g(pb,pts[k][0],pts[k][1]),g1=g(pb,pts[k+1][0],pts[k+1][1]);
+      if(g0===0||g0*g1<0){
+        let lo=pts[k][2],hi=pts[k+1][2],glo=g0;
+        for(let it=0;it<40;it++){
+          const m=(lo+hi)/2,[x,y]=curvePt(pa,m),gm=g(pb,x,y);
+          if(glo*gm<=0)hi=m;else{lo=m;glo=gm;}
+        }
+        const [x,y]=curvePt(pa,(lo+hi)/2);
+        if(Math.abs(x)<600&&Math.abs(y)<600){
+          let res=0;pairs.forEach((q,n)=>{if(n!==a&&n!==b)res=Math.max(res,Math.abs(g(q,x,y)));});
+          inters.push({x,y,a,b,res});
+        }
+      }
+    }
+  }
+  source=null;residual=null;
+  inters.forEach(q=>{ if(residual===null||q.res<residual){residual=q.res;source=q;} });
+  const ok=source&&residual<0.15;
+  const info=document.getElementById('info');
+  info.className=ok?'':'bad';
+  info.innerHTML = ok
+    ? `<b>All ${pairs.length} curves cut in one point</b><br>x = ${source.x.toFixed(2)} cm, y = ${source.y.toFixed(2)} cm<br>`+
+      mics.map((m,k)=>`r${k+1} = ${Math.hypot(source.x-m.x,source.y-m.y).toFixed(2)}`).join(', ')+' cm'
+    : `<b>No common intersection</b> – only pairwise cuts.<br>The delays are inconsistent (e.g. τ13 ≠ τ12 + τ23), or outside the physically possible range.`;
+  if(!ok) source=null;
+  if(clicked){
+    const t=clicked.rr.map(r=>r/C);
+    info.innerHTML+=`<hr style="border:0;border-top:1px solid #bbb">
+      <b>Clicked point</b> (${clicked.x.toFixed(2)}, ${clicked.y.toFixed(2)}) cm<br>
+      distances: ${clicked.rr.map((r,k)=>`r${k+1} = ${r.toFixed(2)}`).join(', ')} cm<br>
+      travel times: ${t.map((v,k)=>`t${k+1} = ${v.toFixed(1)}`).join(', ')} µs<br>`+
+      pairs.map(p=>`τ${p.i+1}${p.j+1} = ${(t[p.i]-t[p.j]).toFixed(1)} µs`).join('<br>');
+  }
+}
+
+// ---- interaction: place a source
+function setSource(ev){
+  const r=cv.getBoundingClientRect();
+  const x=(ev.clientX-r.left-W/2)/scale, y=-(ev.clientY-r.top-Hh/2)/scale;
+  const rr=mics.map(m=>Math.hypot(x-m.x,y-m.y));
+  clicked={x,y,rr};
+  pairs.forEach(p=>p.tau=clampT(p,Math.round((rr[p.i]-rr[p.j])/C*10)/10));
+  refresh();
+}
+cv.addEventListener('mousemove',e=>{const r=cv.getBoundingClientRect();hover={px:e.clientX-r.left,py:e.clientY-r.top};});
+cv.addEventListener('mouseleave',()=>{hover=null;});
+cv.addEventListener('pointerdown',e=>{drag=true;cv.setPointerCapture(e.pointerId);setSource(e);});
+cv.addEventListener('pointermove',e=>{if(drag&&(e.buttons&1))setSource(e);else drag=false;});
+['pointerup','pointercancel','lostpointercapture'].forEach(t=>cv.addEventListener(t,()=>{drag=false;}));
+
+// ---- attenuation colour map
+let DBMAX=6;
+function dbColor(db){            // 0 dB = yellow ... 40 dB = deep blue (viridis-like, reversed)
+  const t=Math.max(0,Math.min(1,db/DBMAX));
+  const st=[[253,231,37],[94,201,98],[33,145,140],[59,82,139],[68,1,84]];
+  const f=t*(st.length-1),i=Math.min(st.length-2,Math.floor(f)),u=f-i;
+  return st[i].map((v,k)=>Math.round(v+(st[i+1][k]-v)*u));
+}
+const attDb=(sx,sy,x,y)=>20*Math.log10(Math.max(1,Math.hypot(x-sx,y-sy)));
+const focusOn=()=>document.getElementById('focusOn').checked;
+// delay-and-sum array focused on F: attenuation (dB, >=0) of a signal arriving from P=(x,y)
+function arrAtt(F,x,y){
+  const f0=+document.getElementById('freq').value, bb=document.getElementById('bb').checked;
+  const fs=bb?[0.5,0.7,0.9,1.1,1.3,1.5].map(m=>m*f0):[f0];
+  const rF=mics.map(m=>Math.hypot(F.x-m.x,F.y-m.y));
+  const rP=mics.map(m=>Math.max(0.5,Math.hypot(x-m.x,y-m.y)));
+  const a=rP.map(r=>1/r), sa=a.reduce((u,v)=>u+v,0);
+  let pw=0;
+  for(const f of fs){
+    const k=2*Math.PI*f/(C*1e6);          // rad/cm   (c = 34300 cm/s)
+    let re=0,im=0;
+    for(let m=0;m<4;m++){const ph=k*(rP[m]-rF[m]);re+=a[m]*Math.cos(ph);im+=a[m]*Math.sin(ph);}
+    pw+=(re*re+im*im)/(sa*sa);
+  }
+  return Math.min(60,-10*Math.log10(Math.max(pw/fs.length,1e-6)));
+}
+const valAt=(F,x,y)=>focusOn()?arrAtt(F,x,y):attDb(F.x,F.y,x,y);
+function computeAtt(){
+  const fv=+document.getElementById('freq').value;
+  document.getElementById('freqv').textContent=fv;
+  document.getElementById('lamv').textContent=(C*1e6/fv).toFixed(1);
+  attCv.width=Math.max(1,Math.round(W));attCv.height=Math.max(1,Math.round(Hh));
+  const ac=attCv.getContext('2d'); ac.clearRect(0,0,attCv.width,attCv.height);
+  const src=source||(clicked&&{x:clicked.x,y:clicked.y}); if(!src)return;
+  const st=document.getElementById('bb').checked?3:2;
+  for(let py=0;py<Hh;py+=st)for(let px=0;px<W;px+=st){
+    const x=(px+st/2-W/2)/scale, y=-(py+st/2-Hh/2)/scale;
+    const c=dbColor(valAt(src,x,y));
+    ac.fillStyle=`rgba(${c[0]},${c[1]},${c[2]},0.55)`;ac.fillRect(px,py,st,st);
+  }
+}
+
+// ---- uncertainty area
+function computeBand(){
+  computeAtt();
+  const errUs=+document.getElementById('err').value, on=document.getElementById('errOn').checked;
+  document.getElementById('errv').textContent=errUs;
+  document.getElementById('errcm').textContent=(errUs*C).toFixed(2);
+  bandCv.width=Math.max(1,Math.round(W));bandCv.height=Math.max(1,Math.round(Hh));
+  const bc=bandCv.getContext('2d'),box=document.getElementById('band');
+  bc.clearRect(0,0,bandCv.width,bandCv.height);
+  if(!on){box.style.display='none';return;}
+  box.style.display='block';
+  const e=errUs*C, st=3, cell=st/scale, r=[0,0,0,0];
+  let n=0,edge=0,x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+  bc.fillStyle='rgba(255,170,0,0.35)';
+  for(let py=0;py<Hh;py+=st)for(let px=0;px<W;px+=st){
+    const x=(px+st/2-W/2)/scale, y=-(py+st/2-Hh/2)/scale;
+    for(let k=0;k<4;k++)r[k]=Math.hypot(x-mics[k].x,y-mics[k].y);
+    let ok=true;
+    for(const p of pairs){ if(Math.abs(r[p.i]-r[p.j]-p.delta)>e){ok=false;break;} }
+    if(ok){
+      bc.fillRect(px,py,st,st);n++;
+      if(px===0||py===0||px+st>=W||py+st>=Hh)edge++;
+      x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);
+    }
+  }
+  const area=n*cell*cell;
+  box.innerHTML = n===0
+    ? `<b>Uncertainty area (±${errUs} µs on each delay)</b><br>no visible point is compatible with all six delays.`
+    : `<b>Possible source area (±${errUs} µs on each delay)</b><br>
+       ${edge>0?'≥ ':''}<b>${area.toFixed(area<10?3:1)} cm²</b>${edge>0?' (clipped by the view – region is open, zoom out)':''}<br>
+       x: ${x0.toFixed(2)} … ${x1.toFixed(2)} cm &nbsp; y: ${y0.toFixed(2)} … ${y1.toFixed(2)} cm<br>
+       <span style="color:#666;font-size:12px">All points where each |rᵢ−rⱼ − c·τᵢⱼ| ≤ ${e.toFixed(2)} cm (6 pairs).</span>`;
+}
+
+// ---- multichannel scope
+const scv=document.getElementById('scope'), sctx=scv.getContext('2d');
+const micCol=['#ff5c5c','#4da3ff','#4cd964','#c58cff'];
+let SW=0,SH=0, probe=null;
+function niceStep(span){const r=span/8,p=10**Math.floor(Math.log10(r));return [1,2,5,10].map(m=>m*p).find(v=>v>=r);}
+function drawScope(){
+  const c=sctx;c.setTransform(dpr,0,0,dpr,0,0);
+  c.fillStyle='#0d1117';c.fillRect(0,0,SW,SH);
+  c.font='12px ui-monospace,monospace';
+  const F=source||(clicked&&{x:clicked.x,y:clicked.y});
+  if(!F){c.fillStyle='#ccc';c.fillText('no focus point – click on the plane to place a source',20,30);return;}
+  const P=probe||F;
+  const f0=+document.getElementById('freq').value, bb=document.getElementById('bb').checked;
+  const steer=document.getElementById('steerOn').checked;
+  const shape=document.getElementById('shape').value;
+  const T=1e6/f0, sig=bb?0.35*T:1.5*T, Wt=bb?0.7*T:3*T;     // µs
+  const osc=t=>Math.cos(2*Math.PI*t/T);
+  const triw=t=>{const u=t/T;return 1-4*Math.abs(u-Math.round(u));};   // triangle wave, peak at t=0 like cos
+  const sfun= shape==='cont' ? osc
+            : shape==='ctri' ? triw
+            : shape==='tri'  ? t=>Math.max(0,1-Math.abs(t)/Wt)*osc(t)
+            :                  t=>Math.exp(-((t/sig)**2))*osc(t);
+  const ext = (shape==='cont'||shape==='ctri') ? T : shape==='tri' ? Wt : 3*sig;  // half-length of the pulse
+  const rF=mics.map(m=>Math.hypot(F.x-m.x,F.y-m.y));
+  const rP=mics.map(m=>Math.max(0.5,Math.hypot(P.x-m.x,P.y-m.y)));
+  const rFmax=Math.max(...rF);
+  const comp=rF.map(r=>steer?(rFmax-r)/C:0);                  // steering delay per channel, µs
+  const arr=rP.map((r,k)=>r/C+comp[k]);                       // pulse centre in each channel
+  const a=rP.map(r=>1/r), sa=a.reduce((u,v)=>u+v,0), amp=a.map(v=>v*4/sa);
+  const lo=Math.min(...arr),hi=Math.max(...arr);
+  const half=Math.max((hi-lo)/2+ext,2.5*T), tc=(lo+hi)/2, t0=tc-half, t1=tc+half;
+  const L=170, R=14, top=8, bot=24, lanes=5, lh=(SH-top-bot)/lanes, PW=SW-L-R;
+  const X=t=>L+(t-t0)/(t1-t0)*PW;
+  // time grid
+  const stp=niceStep(t1-t0);
+  c.strokeStyle='#263040';c.lineWidth=1;c.fillStyle='#8b96a8';
+  for(let t=Math.ceil(t0/stp)*stp;t<=t1;t+=stp){
+    c.beginPath();c.moveTo(X(t),top);c.lineTo(X(t),SH-bot);c.stroke();
+    c.fillText(t.toFixed(stp<1?1:0),X(t)-12,SH-8);
+  }
+  c.fillStyle='#ffd166';c.fillText(steer?'t [µs] incl. steer':'t [µs]',8,SH-8);
+  if(steer){                                                  // where a focus-point pulse would sit
+    const tf=rFmax/C;
+    if(tf>t0&&tf<t1){c.strokeStyle='#ffd166';c.setLineDash([4,4]);c.beginPath();c.moveTo(X(tf),top);c.lineTo(X(tf),SH-bot);c.stroke();c.setLineDash([]);}
+  }
+  const N=Math.max(200,Math.round(PW));
+  const trace=(k,fn,col,lw)=>{
+    const y0=top+lh*(k+0.5);
+    c.strokeStyle='#2c3646';c.beginPath();c.moveTo(L,y0);c.lineTo(L+PW,y0);c.stroke();
+    c.strokeStyle=col;c.lineWidth=lw;c.beginPath();
+    for(let n=0;n<=N;n++){const t=t0+(t1-t0)*n/N,y=y0-fn(t)*lh*0.4;n?c.lineTo(X(t),y):c.moveTo(X(t),y);}
+    c.stroke();c.lineWidth=1;
+    c.strokeStyle='#3a4558';c.beginPath();c.moveTo(0,top+lh*(k+1));c.lineTo(SW,top+lh*(k+1));c.stroke();
+  };
+  mics.forEach((m,k)=>{
+    trace(k,t=>amp[k]*sfun(t-arr[k]),micCol[k],1.6);
+    const y=top+lh*k;c.fillStyle=micCol[k];c.font='bold 12px ui-monospace,monospace';c.fillText('M'+(k+1),8,y+16);
+    c.font='11px ui-monospace,monospace';c.fillStyle='#b8c2d0';
+    c.fillText(`r = ${rP[k].toFixed(2)} cm`,8,y+30);
+    c.fillText(`t = ${(rP[k]/C).toFixed(1)} µs`,8,y+43);
+    if(steer)c.fillText(`+ ${comp[k].toFixed(1)} µs steer`,8,y+56);
+  });
+  const sum=t=>{let v=0;for(let k=0;k<4;k++)v+=amp[k]*sfun(t-arr[k]);return v/4;};
+  let pk=0;for(let n=0;n<=2000;n++)pk=Math.max(pk,Math.abs(sum(t0+(t1-t0)*n/2000)));
+  trace(4,sum,'#ffffff',2.2);
+  const y=top+lh*4,db=-20*Math.log10(Math.max(pk,1e-6));
+  c.fillStyle='#fff';c.font='bold 12px ui-monospace,monospace';c.fillText('SUM / 4',8,y+16);
+  c.font='11px ui-monospace,monospace';c.fillStyle='#b8c2d0';
+  c.fillText(`peak ${pk.toFixed(3)}`,8,y+30);
+  c.fillStyle=db<3?'#4cd964':db<10?'#ffd166':'#ff5c5c';c.font='bold 12px ui-monospace,monospace';
+  c.fillText(`${db>=0?'−':'+'}${Math.abs(db).toFixed(1)} dB`,8,y+46);
+  c.fillStyle='#8b96a8';c.font='11px ui-monospace,monospace';
+  c.fillText(P===F?'test point = focus point':`test point (${P.x.toFixed(1)}, ${P.y.toFixed(1)}) cm`,L+6,top+12);
+}
+
+// ---- drawing
+function resize(){
+  const rs=scv.getBoundingClientRect();SW=rs.width;SH=rs.height;
+  dpr=devicePixelRatio||1;const r=cv.getBoundingClientRect();
+  bandDirty=true;W=r.width;Hh=r.height;cv.width=W*dpr;cv.height=Hh*dpr;scv.width=SW*dpr;scv.height=SH*dpr;
+}
+addEventListener('resize',resize);
+const X=x=>W/2+x*scale, Y=y=>Hh/2-y*scale;
+
+function draw(ts){
+  if(bandDirty){bandDirty=false;computeBand();}
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,W,Hh);
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,W,Hh);
+  const ext=Math.ceil(Math.max(W,Hh)/scale/2)+1, st=scale<5?20:scale<10?5:1;
+  for(let k=-ext;k<=ext;k++){
+    if(k%st!==0)continue;
+    ctx.strokeStyle=k%5===0?'#d4d8de':'#eef0f3';ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(X(k),0);ctx.lineTo(X(k),Hh);ctx.moveTo(0,Y(k));ctx.lineTo(W,Y(k));ctx.stroke();
+    if(k%Math.max(5,st)===0&&k!==0){ctx.fillStyle='#889';ctx.font='10px sans-serif';ctx.fillText(k+' cm',X(k)+2,Y(0)-3);ctx.fillText(k+'',X(0)+3,Y(k)-2);}
+  }
+  // square outline
+  ctx.strokeStyle='#555';ctx.lineWidth=1.5;ctx.setLineDash([5,4]);ctx.beginPath();
+  mics.forEach((m,k)=>k?ctx.lineTo(X(m.x),Y(m.y)):ctx.moveTo(X(m.x),Y(m.y)));ctx.closePath();ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle='#555';ctx.font='11px sans-serif';ctx.fillText(S+' cm',X(0)-14,Y(-S/2)+14);
+
+  if(document.getElementById('attOn').checked)ctx.drawImage(attCv,0,0,W,Hh);
+  if(document.getElementById('errOn').checked)ctx.drawImage(bandCv,0,0,W,Hh);
+  pairs.forEach((p,k)=>{
+    ctx.strokeStyle=p.col;ctx.lineWidth=2;ctx.beginPath();
+    curves[k].forEach((q,n)=>n?ctx.lineTo(X(q[0]),Y(q[1])):ctx.moveTo(X(q[0]),Y(q[1])));ctx.stroke();
+  });
+
+  if(source&&document.getElementById('anim').checked){
+    const rr=mics.map(m=>Math.hypot(source.x-m.x,source.y-m.y));
+    const speed=6,tmax=(Math.max(...rr)+4)/speed;
+    const R=((ts/1000)%(tmax+0.8))*speed;
+    ctx.strokeStyle='rgba(230,150,0,.8)';ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(X(source.x),Y(source.y),R*scale,0,7);ctx.stroke();
+    mics.forEach((m,k)=>{
+      const since=(R-rr[k])/speed;
+      if(since>=0&&since<0.6){
+        ctx.fillStyle=`rgba(230,150,0,${0.6*(1-since/0.6)})`;
+        ctx.beginPath();ctx.arc(X(m.x),Y(m.y),(10+since*40),0,7);ctx.fill();
+      }
+    });
+  }
+
+  const common=q=>source&&residual<0.15&&Math.abs(q.x-source.x)<0.05&&Math.abs(q.y-source.y)<0.05;
+  inters.forEach(q=>{
+    const c=common(q);
+    ctx.fillStyle=c?'#000':'#fff';ctx.strokeStyle='#000';ctx.lineWidth=1.2;
+    ctx.beginPath();ctx.arc(X(q.x),Y(q.y),c?5:3,0,7);ctx.fill();ctx.stroke();
+  });
+  if(source){
+    ctx.strokeStyle='#000';ctx.lineWidth=1.5;ctx.beginPath();
+    ctx.moveTo(X(source.x)-12,Y(source.y));ctx.lineTo(X(source.x)+12,Y(source.y));
+    ctx.moveTo(X(source.x),Y(source.y)-12);ctx.lineTo(X(source.x),Y(source.y)+12);ctx.stroke();
+    ctx.fillStyle='#000';ctx.font='bold 12px sans-serif';
+    ctx.fillText(`source (${source.x.toFixed(1)}, ${source.y.toFixed(1)}) cm`,X(source.x)+10,Y(source.y)-10);
+  }
+  mics.forEach(m=>{
+    ctx.fillStyle='#222';ctx.beginPath();ctx.arc(X(m.x),Y(m.y),7,0,7);ctx.fill();
+    ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(X(m.x),Y(m.y),3,0,7);ctx.fill();
+    ctx.fillStyle=['#d62728','#1f77b4','#1e9e3a','#8e44ad'][mics.indexOf(m)];ctx.font='bold 13px sans-serif';ctx.fillText(m.n,X(m.x)+10,Y(m.y)+16);
+  });
+  const src=source||(clicked&&{x:clicked.x,y:clicked.y});
+  if(src&&document.getElementById('attOn').checked){
+    const a=mics.map(m=>attDb(src.x,src.y,m.x,m.y)),amin=Math.min(...a);
+    mics.forEach((m,k)=>{
+      if(focusOn())return;
+      const c=dbColor(a[k]);
+      ctx.strokeStyle=`rgb(${c})`;ctx.lineWidth=4;ctx.beginPath();ctx.arc(X(m.x),Y(m.y),11,0,7);ctx.stroke();
+      ctx.strokeStyle='#000';ctx.lineWidth=1;ctx.beginPath();ctx.arc(X(m.x),Y(m.y),13,0,7);ctx.stroke();
+      const txt=`${a[k].toFixed(1)} dB (${(a[k]-amin).toFixed(1)} below loudest)`;
+      ctx.font='11px sans-serif';const w=ctx.measureText(txt).width;
+      ctx.fillStyle='rgba(255,255,255,.85)';ctx.fillRect(X(m.x)+8,Y(m.y)+20,w+6,14);
+      ctx.fillStyle='#000';ctx.fillText(txt,X(m.x)+11,Y(m.y)+31);
+    });
+    // colour bar
+    const bx=W-40,by=40,bh=Math.min(240,Hh-100);
+    for(let i=0;i<bh;i++){const c=dbColor(i/bh*DBMAX);ctx.fillStyle=`rgb(${c})`;ctx.fillRect(bx,by+i,14,1);}
+    ctx.strokeStyle='#000';ctx.lineWidth=1;ctx.strokeRect(bx,by,14,bh);
+    ctx.fillStyle='#000';ctx.font='11px sans-serif';
+    for(let d=0;d<=DBMAX+1e-9;d+=DBMAX/4){const yy=by+d/DBMAX*bh;ctx.fillText(d.toFixed(d%1?1:0)+' dB',bx-38,yy+4);ctx.beginPath();ctx.moveTo(bx+14,yy);ctx.lineTo(bx+18,yy);ctx.stroke();}
+    ctx.fillText(focusOn()?'array attenuation':'attenuation',bx-60,by-10);
+  }
+  if(hover)probe={x:(hover.px-W/2)/scale,y:-(hover.py-Hh/2)/scale};
+  else if(probe){ctx.strokeStyle='#fff';ctx.fillStyle='#000';ctx.lineWidth=2;ctx.beginPath();ctx.arc(X(probe.x),Y(probe.y),6,0,7);ctx.fill();ctx.stroke();
+    ctx.fillStyle='#000';ctx.font='bold 12px sans-serif';ctx.fillText('test point',X(probe.x)+9,Y(probe.y)+4);}
+  // hover readout
+  const hs=source||(clicked&&{x:clicked.x,y:clicked.y});
+  if(hover&&hs){
+    const x=(hover.px-W/2)/scale,y=-(hover.py-Hh/2)/scale;
+    const r=Math.hypot(x-hs.x,y-hs.y),a=valAt(hs,x,y);
+    const lines=[`(${x.toFixed(2)}, ${y.toFixed(2)}) cm`,`distance to source: ${r.toFixed(2)} cm`,(focusOn()?`array attenuation: ${a.toFixed(1)} dB`:`attenuation: ${a.toFixed(1)} dB`),
+      ...mics.map((m,k)=>`to M${k+1}: ${Math.hypot(x-m.x,y-m.y).toFixed(2)} cm`)];
+    const c=dbColor(a);
+    ctx.strokeStyle='#000';ctx.fillStyle=`rgb(${c})`;ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.arc(hover.px,hover.py,5,0,7);ctx.fill();ctx.stroke();
+    ctx.font='12px sans-serif';
+    const w=Math.max(...lines.map(l=>ctx.measureText(l).width))+14,h=lines.length*16+8;
+    let bx=hover.px+14,by=hover.py+14; if(bx+w>W)bx=hover.px-w-14; if(by+h>Hh)by=hover.py-h-14;
+    ctx.fillStyle='rgba(255,255,255,.93)';ctx.fillRect(bx,by,w,h);ctx.strokeRect(bx,by,w,h);
+    ctx.fillStyle=`rgb(${c})`;ctx.fillRect(bx,by,4,h);
+    ctx.fillStyle='#000';lines.forEach((l,i)=>{ctx.font=i===2?'bold 12px sans-serif':'12px sans-serif';ctx.fillText(l,bx+9,by+18+i*16);});
+  }
+  // legend
+  ctx.font='12px sans-serif';
+  pairs.forEach((p,k)=>{ctx.fillStyle=p.col;ctx.fillRect(12,12+k*18,16,4);ctx.fillStyle='#222';ctx.fillText(p.name,34,18+k*18);});
+  const y0=12+pairs.length*18+6;
+  ctx.fillStyle='#000';ctx.beginPath();ctx.arc(20,y0,5,0,7);ctx.fill();ctx.fillStyle='#222';ctx.fillText('common cut = source',34,y0+4);
+  ctx.strokeStyle='#000';ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(20,y0+18,3,0,7);ctx.fill();ctx.stroke();ctx.fillStyle='#222';ctx.fillText('pairwise cut',34,y0+22);
+  ctx.fillStyle='rgba(255,170,0,.5)';ctx.fillRect(12,y0+31,16,10);ctx.fillStyle='#222';ctx.fillText('possible source area',34,y0+40);
+  drawScope();
+  requestAnimationFrame(draw);
+}
+function setSide(v){
+  S=Math.max(2,Math.min(100,v||10));const h=S/2;
+  [[-h,-h],[h,-h],[h,h],[-h,h]].forEach(([x,y],k)=>{mics[k].x=x;mics[k].y=y;});
+  pairs.forEach(p=>{
+    p.d=Math.hypot(mics[p.i].x-mics[p.j].x,mics[p.i].y-mics[p.j].y);
+    p.tmax=Math.floor(p.d/C)-1;p.el.min=-p.tmax;p.el.max=p.tmax;
+  });
+  document.getElementById('sidev').textContent=S;document.getElementById('sidev0').textContent=S;
+  if(clicked){
+    clicked.rr=mics.map(m=>Math.hypot(clicked.x-m.x,clicked.y-m.y));
+    pairs.forEach(p=>p.tau=clampT(p,Math.round((clicked.rr[p.i]-clicked.rr[p.j])/C*10)/10));
+  } else pairs.forEach(p=>p.tau=clampT(p,p.tau));
+  enforce();refresh();
+}
+document.getElementById('sideLen').addEventListener('input',e=>setSide(+e.target.value));
+document.getElementById('dbmax').addEventListener('input',e=>{DBMAX=+e.target.value;document.getElementById('dbmaxv').textContent=DBMAX;bandDirty=true;});
+resize();enforce();refresh();
+setSource({clientX:cv.getBoundingClientRect().left+W/2+7*scale,clientY:cv.getBoundingClientRect().top+Hh/2-9*scale});
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
