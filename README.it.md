@@ -29,9 +29,9 @@ Il file funziona direttamente nel browser (testato con Brave e Chrome); non serv
 
 ## Uscita audio (toni sintetici e radio)
 
-**▶ play** riproduce dall'altoparlante il segnale scelto in *signal shape*: i toni sintetici (sinusoide continua, triangolare continua, burst a campana, burst triangolare; i burst si ripetono ogni 0,6 s) oppure un'**emittente radio** (Ö1, Ö2 Wien, Ö3, SRF 1/2/3, Rai Radio 1/2/3). Uno stream stereo viene sommato in mono (L + R). Ogni microfono riceve una copia ritardata del tempo di propagazione dal punto di prova (posizione del mouse) più i ritardi di steering, se attivi, pesata 1/r; le quattro copie vengono sommate. È la stessa traccia SUM/4 dell'oscilloscopio, quindi il suono cambia muovendo il mouse: punto di focus = livello pieno, altri punti = attenuati e con effetto a pettine.
+**▶ play** riproduce dall'altoparlante il segnale scelto in *signal shape*: i toni sintetici (sinusoide continua, triangolare continua, burst a campana, burst triangolare; i burst si ripetono ogni 0,6 s) oppure un'**emittente radio** dallo stesso menu (Ö1, Ö2 Wien, Ö3, SRF 1/2/3, Rai Radio 1/2/3). Uno stream stereo viene sommato in mono (L + R). Ogni microfono riceve una copia ritardata del tempo di propagazione dal punto di prova (posizione del mouse) più i ritardi di steering, se attivi, pesata 1/r; le quattro copie vengono sommate. È la stessa traccia SUM/4 dell'oscilloscopio, quindi il suono cambia muovendo il mouse: punto di focus = livello pieno, altri punti = attenuati e con effetto a pettine.
 
-Nell'oscilloscopio **radio station** mostra un'istantanea dello stream (aggiornata 4 volte al secondo) nei quattro canali e nella somma. Gli stream sono riprodotti direttamente nel browser (devono consentire l'accesso cross-origin); l'host dello stream Rai è inserito direttamente perché il suo redirect non invia intestazioni CORS.
+Nell'oscilloscopio un'emittente scelta mostra un'istantanea dello stream (aggiornata 4 volte al secondo) nei quattro canali e nella somma. Gli stream sono riprodotti direttamente nel browser (devono consentire l'accesso cross-origin); l'host dello stream Rai è inserito direttamente perché il suo redirect non invia intestazioni CORS.
 
 ## File
 

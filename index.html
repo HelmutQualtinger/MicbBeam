@@ -80,26 +80,25 @@
        <option value="ctri">continuous triangle wave</option>
        <option value="bell" selected>bell-shaped burst (Gaussian envelope)</option>
        <option value="tri">triangular burst (triangle envelope)</option>
-       <option value="radio">radio station (live snapshot of the stream)</option>
+       <optgroup label="Internet radio (live stream as source)">
+         <option value="radio:https://orf-live.ors-shoutcast.at/oe1-q2a">Ö1 (ORF)</option>
+         <option value="radio:https://orf-live.ors-shoutcast.at/wie-q2a">Ö2 Wien (ORF)</option>
+         <option value="radio:https://orf-live.ors-shoutcast.at/oe3-q2a">Ö3 (ORF)</option>
+         <option value="radio:https://stream.srg-ssr.ch/srgssr/srf1/mp3/128">SRF 1</option>
+         <option value="radio:https://stream.srg-ssr.ch/srgssr/srf2/mp3/128">SRF 2 Kultur</option>
+         <option value="radio:https://stream.srg-ssr.ch/srgssr/srf3/mp3/128">SRF 3</option>
+         <option value="radio:https://icestr-9511ff7r45b03c2.rai.it/1.mp3">Rai Radio 1</option>
+         <option value="radio:https://icestr-9511ff7r45b03c2.rai.it/2.mp3">Rai Radio 2</option>
+         <option value="radio:https://icestr-9511ff7r45b03c2.rai.it/3.mp3">Rai Radio 3</option>
+       </optgroup>
      </select><br>
      <label><input type="checkbox" id="steerOn" checked> apply steering delays (array focused on the source)</label><br>
      <span style="color:#666;font-size:12px">Bursts: sine at the signal frequency inside an envelope; with "broadband" the envelope is short (wideband pulse). Continuous sine: matches the colour map exactly, but delays are only visible modulo one period.
      Steered: each channel is delayed so that a pulse from the focus point lines up in all channels.</span></div>
-  <div class="row"><b>Sound output</b> – plays the signal selected under "Scope → signal shape" (synthetic tone or radio station) through this Mac's speaker:<br>
-     <select id="station">
-       <option value="https://orf-live.ors-shoutcast.at/oe1-q2a">Ö1 (ORF)</option>
-       <option value="https://orf-live.ors-shoutcast.at/wie-q2a">Ö2 Wien (ORF)</option>
-       <option value="https://orf-live.ors-shoutcast.at/oe3-q2a">Ö3 (ORF)</option>
-       <option value="https://stream.srg-ssr.ch/srgssr/srf1/mp3/128">SRF 1</option>
-       <option value="https://stream.srg-ssr.ch/srgssr/srf2/mp3/128">SRF 2 Kultur</option>
-       <option value="https://stream.srg-ssr.ch/srgssr/srf3/mp3/128">SRF 3</option>
-       <option value="https://icestr-9511ff7r45b03c2.rai.it/1.mp3">Rai Radio 1</option>
-       <option value="https://icestr-9511ff7r45b03c2.rai.it/2.mp3">Rai Radio 2</option>
-       <option value="https://icestr-9511ff7r45b03c2.rai.it/3.mp3">Rai Radio 3</option>
-     </select>
+  <div class="row"><b>Sound output</b> – plays the signal selected under "Scope → signal shape" (synthetic tone or radio station, one menu) through this Mac's speaker:<br>
      <button id="radioBtn">▶ play</button>
      vol <input type="range" id="radioVol" min="0" max="1" step="0.01" value="0.6" style="width:80px"><br>
-     <span id="radioSt" style="color:#666;font-size:12px">The speaker plays the SUM/4 trace of the scope: one copy per mic, delayed by the propagation time from the test point (mouse) plus the steering delays, weighted 1/r. Move the mouse over the plane to hear the delays change. Station list is used when signal shape = radio station.</span></div>
+     <span id="radioSt" style="color:#666;font-size:12px">The speaker plays the SUM/4 trace of the scope: one copy per mic, delayed by the propagation time from the test point (mouse) plus the steering delays, weighted 1/r. Move the mouse over the plane to hear the delays change.</span></div>
   <div class="row"><button id="reset">Reset τ = 0</button> <span style="color:#666;font-size:12px">or click/drag on the plane to place a source</span></div>
   <div id="band" class="row" style="background:#fff6e0;padding:8px;border-radius:6px"></div>
   <div id="info"></div>
@@ -353,7 +352,7 @@ function drawScope(){
   const P=probe||F;
   const f0=+document.getElementById('freq').value, bb=document.getElementById('bb').checked;
   const steer=document.getElementById('steerOn').checked;
-  const shape=document.getElementById('shape').value;
+  const shapeRaw=document.getElementById('shape').value, shape=shapeRaw.startsWith('radio:')?'radio':shapeRaw;
   const T=1e6/f0, sig=bb?0.35*T:1.5*T, Wt=bb?0.7*T:3*T;     // µs
   const osc=t=>Math.cos(2*Math.PI*t/T);
   const triw=t=>{const u=t/T;return 1-4*Math.abs(u-Math.round(u));};   // triangle wave, peak at t=0 like cos
@@ -402,7 +401,7 @@ function drawScope(){
     c.stroke();c.lineWidth=1;
     c.strokeStyle='#3a4558';c.beginPath();c.moveTo(0,top+lh*(k+1));c.lineTo(SW,top+lh*(k+1));c.stroke();
   };
-  if(shape==='radio'&&!snap){c.fillStyle='#ffd166';c.font='12px ui-monospace,monospace';c.fillText('radio not playing – choose a station and press ▶ play',L+6,top+26);}
+  if(shape==='radio'&&!snap){c.fillStyle='#ffd166';c.font='12px ui-monospace,monospace';c.fillText('radio not playing – press ▶ play',L+6,top+26);}
   mics.forEach((m,k)=>{
     trace(k,t=>amp[k]*sfun(t-arr[k]),micCol[k],1.6);
     const y=top+lh*k;c.fillStyle=micCol[k];c.font='bold 12px ui-monospace,monospace';c.fillText('M'+(k+1),8,y+16);
@@ -615,7 +614,7 @@ function startSound(){
     const tap=ctxA.createAnalyser(); tap.fftSize=4096; mono.connect(tap);
     master.connect(ctxA.destination);
     const msrc=ctxA.createMediaElementSource(el);
-    el.addEventListener('playing',()=>setRadioStatus('playing – '+document.getElementById('station').selectedOptions[0].text));
+    el.addEventListener('playing',()=>setRadioStatus('playing – '+document.getElementById('shape').selectedOptions[0].text));
     el.addEventListener('waiting',()=>setRadioStatus('buffering …'));
     el.addEventListener('error',()=>{if(aud.mode==='radio'){setRadioStatus('stream error – not reachable or blocked');}});
     aud={el,ctx:ctxA,dl,gn,mono,msrc,master,an,tap,buf:new Float32Array(4096),snapT:0,snapPk:1,on:false,mode:null,node:null,delays:[0,0,0,0]};
@@ -625,9 +624,9 @@ function startSound(){
   if(aud.node){try{aud.node.stop();}catch(e){} try{aud.node.disconnect();}catch(e){} aud.node=null;}
   aud.el.pause(); aud.el.removeAttribute('src'); aud.el.load();
   aud.ctx.resume(); aud.on=true;
-  if(shape==='radio'){
+  if(shape.startsWith('radio:')){
     aud.mode='radio'; aud.msrc.connect(aud.mono);
-    aud.el.src=document.getElementById('station').value; setRadioStatus('connecting …');
+    aud.el.src=shape.slice(6); setRadioStatus('connecting …');
     aud.el.play().catch(e=>setRadioStatus('could not start: '+e.message));
   } else {
     aud.mode='synth'; const n=aud.ctx.createBufferSource(); n.buffer=synthBuffer(shape); n.loop=true; n.connect(aud.mono); n.start(); aud.node=n;
@@ -644,7 +643,6 @@ function stopSound(){
 }
 const restartIfOn=()=>{ if(aud&&aud.on) startSound(); };
 document.getElementById('radioBtn').onclick=()=>{ (aud&&aud.on)?stopSound():startSound(); };
-document.getElementById('station').addEventListener('change',()=>{ if(sndShape()==='radio') restartIfOn(); });
 document.getElementById('shape').addEventListener('change',restartIfOn);
 document.getElementById('freq').addEventListener('change',()=>{ if(aud&&aud.on&&aud.mode==='synth') startSound(); });
 document.getElementById('bb').addEventListener('change',()=>{ if(aud&&aud.on&&aud.mode==='synth') startSound(); });
