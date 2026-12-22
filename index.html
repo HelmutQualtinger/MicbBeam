@@ -93,7 +93,7 @@
        </optgroup>
      </select><br>
      <label><input type="checkbox" id="steerOn" checked> apply steering delays (array focused on the source)</label><br>
-     <span style="color:#666;font-size:12px">Bursts: sine at the signal frequency inside an envelope; with "broadband" the envelope is short (wideband pulse). Continuous sine: matches the colour map exactly, but delays are only visible modulo one period.
+     <span style="color:#666;font-size:12px">Bursts: sine at the signal frequency inside a 0.5 s wide envelope (bell: Gaussian ±2σ; triangle: ±0.25 s), shown complete; the envelope band is drawn when the carrier cannot be resolved. Continuous sine: matches the colour map exactly, but delays are only visible modulo one period.
      Steered: each channel is delayed so that a pulse from the focus point lines up in all channels.</span></div>
   <div class="row"><b>Sound output</b> – plays the signal selected under "Scope → signal shape" (synthetic tone or radio station, one menu) through this Mac's speaker:<br>
      <button id="radioBtn">▶ play</button>
