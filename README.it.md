@@ -27,6 +27,10 @@ Il file funziona direttamente nel browser (testato con Brave e Chrome); non serv
 
 <br clear="right">
 
+## Radio come sorgente sonora
+
+Scegli un'emittente (Ö1, Ö2 Wien, Ö3, SRF 1/2/3, Rai Radio 1/2/3) e premi **▶ play**. Lo stream stereo viene sommato in mono (L + R), per ogni microfono si ritarda una copia del suo tempo di arrivo (dai cursori τ o da un clic sul piano; il microfono più precoce riceve 0 µs); le quattro copie vengono sommate (÷ 4) e riprodotte dall'altoparlante del computer. Con tutti i τ = 0 il suono resta invariato; con ritardi reali si sente l'effetto a pettine dell'array. Gli stream sono riprodotti direttamente nel browser (devono consentire l'accesso cross-origin); l'host dello stream Rai è inserito direttamente perché il suo redirect non invia intestazioni CORS.
+
 ## File
 
 | File | Contenuto |

@@ -27,6 +27,10 @@ Die Datei läuft direkt im Browser (getestet mit Brave und Chrome), ein Webserve
 
 <br clear="right">
 
+## Radio als Tonquelle
+
+Sender wählen (Ö1, Ö2 Wien, Ö3, SRF 1/2/3, Rai Radio 1/2/3) und **▶ play** drücken. Der Stereo-Stream wird zu Mono summiert (L + R), je Mikrofon eine Kopie um dessen Ankunftszeit verzögert (aus den τ-Reglern oder einem Klick auf die Ebene; das früheste Mikrofon erhält 0 µs); die vier Kopien werden summiert (÷ 4) und über den Lautsprecher des Rechners ausgegeben. Bei allen τ = 0 bleibt der Klang unverändert; mit echten Delays hört man den Kammfiltereffekt des Arrays. Die Streams werden direkt im Browser abgespielt (sie müssen Cross-Origin-Zugriff erlauben); der Rai-Streamhost ist direkt eingetragen, weil dessen Redirect keine CORS-Header sendet.
+
 ## Dateien
 
 | Datei | Inhalt |

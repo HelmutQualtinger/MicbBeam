@@ -84,6 +84,21 @@
      <label><input type="checkbox" id="steerOn" checked> apply steering delays (array focused on the source)</label><br>
      <span style="color:#666;font-size:12px">Bursts: sine at the signal frequency inside an envelope; with "broadband" the envelope is short (wideband pulse). Continuous sine: matches the colour map exactly, but delays are only visible modulo one period.
      Steered: each channel is delayed so that a pulse from the focus point lines up in all channels.</span></div>
+  <div class="row"><b>Radio as source</b> (played through this Mac's speaker):<br>
+     <select id="station">
+       <option value="https://orf-live.ors-shoutcast.at/oe1-q2a">Ö1 (ORF)</option>
+       <option value="https://orf-live.ors-shoutcast.at/wie-q2a">Ö2 Wien (ORF)</option>
+       <option value="https://orf-live.ors-shoutcast.at/oe3-q2a">Ö3 (ORF)</option>
+       <option value="https://stream.srg-ssr.ch/srgssr/srf1/mp3/128">SRF 1</option>
+       <option value="https://stream.srg-ssr.ch/srgssr/srf2/mp3/128">SRF 2 Kultur</option>
+       <option value="https://stream.srg-ssr.ch/srgssr/srf3/mp3/128">SRF 3</option>
+       <option value="https://icestr-9511ff7r45b03c2.rai.it/1.mp3">Rai Radio 1</option>
+       <option value="https://icestr-9511ff7r45b03c2.rai.it/2.mp3">Rai Radio 2</option>
+       <option value="https://icestr-9511ff7r45b03c2.rai.it/3.mp3">Rai Radio 3</option>
+     </select>
+     <button id="radioBtn">▶ play</button>
+     vol <input type="range" id="radioVol" min="0" max="1" step="0.01" value="0.6" style="width:80px"><br>
+     <span id="radioSt" style="color:#666;font-size:12px">Stream → mono (L+R) → one copy per mic, delayed by the τ rulers → sum/4 → speaker. Use a click on the plane or the rulers to change the delays; with all τ = 0 the sound is unchanged.</span></div>
   <div class="row"><button id="reset">Reset τ = 0</button> <span style="color:#666;font-size:12px">or click/drag on the plane to place a source</span></div>
   <div id="band" class="row" style="background:#fff6e0;padding:8px;border-radius:6px"></div>
   <div id="info"></div>
@@ -144,6 +159,7 @@ function refresh(){
   document.getElementById('tauSum').textContent=pairs.slice(0,3)
     .map(p=>`τ${p.i+1}${p.j+1} ${p.tau>=0?'+':''}${p.tau.toFixed(0)}`).join(' · ')+' µs';
   compute();
+  updateAudio();
 }
 
 // ---- geometry
@@ -532,6 +548,50 @@ function setSide(v){
 }
 document.getElementById('sideLen').addEventListener('input',e=>setSide(+e.target.value));
 document.getElementById('dbmax').addEventListener('input',e=>{DBMAX=+e.target.value;document.getElementById('dbmaxv').textContent=DBMAX;bandDirty=true;});
+// ---- internet radio through the delayed 4-mic sum
+let aud=null;
+function micDelaysUs(){            // arrival time per mic, earliest = 0 (tau_ij = t_i - t_j)
+  const t=[0];
+  for(let k=0;k<3;k++) t.push(t[k]-pairs[k].tau);   // t_{k+1} = t_k - tau_{k,k+1}
+  const m=Math.min(...t); return t.map(v=>v-m);
+}
+function updateAudio(){
+  if(!aud) return;
+  const d=micDelaysUs(), now=aud.ctx.currentTime;
+  aud.dl.forEach((n,i)=>n.delayTime.setTargetAtTime(d[i]*1e-6,now,0.02));
+  document.getElementById('radioSt').dataset.delays=d.map(v=>v.toFixed(0)).join(',');
+}
+function setRadioStatus(t){document.getElementById('radioSt').textContent=t;}
+function startRadio(){
+  const url=document.getElementById('station').value;
+  if(!aud){
+    const el=new Audio(); el.crossOrigin='anonymous'; el.preload='none';
+    const ctxA=new (window.AudioContext||window.webkitAudioContext)();
+    const src=ctxA.createMediaElementSource(el);
+    const mono=ctxA.createGain(); mono.channelCount=1; mono.channelCountMode='explicit'; mono.channelInterpretation='speakers'; // L+R -> mono
+    const master=ctxA.createGain(); master.gain.value=+document.getElementById('radioVol').value;
+    const dl=[0,1,2,3].map(()=>{const n=ctxA.createDelay(0.05); const g=ctxA.createGain(); g.gain.value=0.25; mono.connect(n); n.connect(g); g.connect(master); return n;});
+    const an=ctxA.createAnalyser(); an.fftSize=1024; master.connect(an);
+    src.connect(mono); master.connect(ctxA.destination);
+    el.addEventListener('playing',()=>setRadioStatus('playing – '+document.getElementById('station').selectedOptions[0].text));
+    el.addEventListener('waiting',()=>setRadioStatus('buffering …'));
+    el.addEventListener('error',()=>{setRadioStatus('stream error – not reachable or blocked');document.getElementById('radioBtn').textContent='▶ play';});
+    aud={el,ctx:ctxA,dl,master,an};
+  }
+  aud.el.src=url; aud.ctx.resume();
+  setRadioStatus('connecting …');
+  aud.el.play().catch(e=>setRadioStatus('could not start: '+e.message));
+  document.getElementById('radioBtn').textContent='■ stop';
+  updateAudio();
+}
+function stopRadio(){
+  if(!aud) return;
+  aud.el.pause(); aud.el.removeAttribute('src'); aud.el.load();
+  document.getElementById('radioBtn').textContent='▶ play'; setRadioStatus('stopped');
+}
+document.getElementById('radioBtn').onclick=()=>{ (aud&&!aud.el.paused&&aud.el.getAttribute('src'))?stopRadio():startRadio(); };
+document.getElementById('station').addEventListener('change',()=>{ if(aud&&aud.el.getAttribute('src')) startRadio(); });
+document.getElementById('radioVol').addEventListener('input',e=>{ if(aud) aud.master.gain.value=+e.target.value; });
 resize();enforce();refresh();
 setSource({clientX:cv.getBoundingClientRect().left+W/2+7*scale,clientY:cv.getBoundingClientRect().top+Hh/2-9*scale});
 requestAnimationFrame(draw);
