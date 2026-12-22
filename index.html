@@ -80,6 +80,7 @@
        <option value="ctri">continuous triangle wave</option>
        <option value="bell" selected>bell-shaped burst (Gaussian envelope)</option>
        <option value="tri">triangular burst (triangle envelope)</option>
+       <option value="radio">radio station (live snapshot of the stream)</option>
      </select><br>
      <label><input type="checkbox" id="steerOn" checked> apply steering delays (array focused on the source)</label><br>
      <span style="color:#666;font-size:12px">Bursts: sine at the signal frequency inside an envelope; with "broadband" the envelope is short (wideband pulse). Continuous sine: matches the colour map exactly, but delays are only visible modulo one period.
@@ -356,11 +357,19 @@ function drawScope(){
   const T=1e6/f0, sig=bb?0.35*T:1.5*T, Wt=bb?0.7*T:3*T;     // µs
   const osc=t=>Math.cos(2*Math.PI*t/T);
   const triw=t=>{const u=t/T;return 1-4*Math.abs(u-Math.round(u));};   // triangle wave, peak at t=0 like cos
-  const sfun= shape==='cont' ? osc
+  const snap=shape==='radio'?radioSnap():null;
+  let uEnd=0, rad=null;           // radio: argument u (µs) of the newest snapshot sample
+  if(snap){
+    const fs=snap.ctx.sampleRate/1e6, b=snap.buf, n=b.length;
+    rad=u=>{const x=(n-2)-(uEnd-u)*fs, i=Math.floor(x), fr=x-i;
+      if(i<0||i+1>=n) return 0; return ((1-fr)*b[i]+fr*b[i+1])/snap.snapPk*0.9;};
+  }
+  const sfun= shape==='radio' ? (rad||(()=>0))
+            : shape==='cont' ? osc
             : shape==='ctri' ? triw
             : shape==='tri'  ? t=>Math.max(0,1-Math.abs(t)/Wt)*osc(t)
             :                  t=>Math.exp(-((t/sig)**2))*osc(t);
-  const ext = (shape==='cont'||shape==='ctri') ? T : shape==='tri' ? Wt : 3*sig;  // half-length of the pulse
+  const ext = shape==='radio' ? 1000 : (shape==='cont'||shape==='ctri') ? T : shape==='tri' ? Wt : 3*sig;  // half-length of the pulse
   const rF=mics.map(m=>Math.hypot(F.x-m.x,F.y-m.y));
   const rP=mics.map(m=>Math.max(0.5,Math.hypot(P.x-m.x,P.y-m.y)));
   const rFmax=Math.max(...rF);
@@ -369,6 +378,7 @@ function drawScope(){
   const a=rP.map(r=>1/r), sa=a.reduce((u,v)=>u+v,0), amp=a.map(v=>v*4/sa);
   const lo=Math.min(...arr),hi=Math.max(...arr);
   const half=Math.max((hi-lo)/2+ext,2.5*T), tc=(lo+hi)/2, t0=tc-half, t1=tc+half;
+  uEnd=t1-lo;
   const L=170, R=14, top=8, bot=24, lanes=5, lh=(SH-top-bot)/lanes, PW=SW-L-R;
   const X=t=>L+(t-t0)/(t1-t0)*PW;
   // time grid
@@ -392,6 +402,7 @@ function drawScope(){
     c.stroke();c.lineWidth=1;
     c.strokeStyle='#3a4558';c.beginPath();c.moveTo(0,top+lh*(k+1));c.lineTo(SW,top+lh*(k+1));c.stroke();
   };
+  if(shape==='radio'&&!snap){c.fillStyle='#ffd166';c.font='12px ui-monospace,monospace';c.fillText('radio not playing – choose a station and press ▶ play',L+6,top+26);}
   mics.forEach((m,k)=>{
     trace(k,t=>amp[k]*sfun(t-arr[k]),micCol[k],1.6);
     const y=top+lh*k;c.fillStyle=micCol[k];c.font='bold 12px ui-monospace,monospace';c.fillText('M'+(k+1),8,y+16);
@@ -561,6 +572,16 @@ function updateAudio(){
   aud.dl.forEach((n,i)=>n.delayTime.setTargetAtTime(d[i]*1e-6,now,0.02));
   document.getElementById('radioSt').dataset.delays=d.map(v=>v.toFixed(0)).join(',');
 }
+// hold a snapshot of the mono stream (refreshed 4x/s) so the scope trace is readable
+function radioSnap(){
+  if(!aud||aud.el.paused||!aud.el.getAttribute('src')) return null;
+  const now=performance.now();
+  if(now-aud.snapT>250){
+    aud.tap.getFloatTimeDomainData(aud.buf); aud.snapT=now;
+    let pk=0; for(const v of aud.buf) pk=Math.max(pk,Math.abs(v)); aud.snapPk=Math.max(pk,1e-4);
+  }
+  return aud;
+}
 function setRadioStatus(t){document.getElementById('radioSt').textContent=t;}
 function startRadio(){
   const url=document.getElementById('station').value;
@@ -572,11 +593,12 @@ function startRadio(){
     const master=ctxA.createGain(); master.gain.value=+document.getElementById('radioVol').value;
     const dl=[0,1,2,3].map(()=>{const n=ctxA.createDelay(0.05); const g=ctxA.createGain(); g.gain.value=0.25; mono.connect(n); n.connect(g); g.connect(master); return n;});
     const an=ctxA.createAnalyser(); an.fftSize=1024; master.connect(an);
+    const tap=ctxA.createAnalyser(); tap.fftSize=4096; mono.connect(tap);
     src.connect(mono); master.connect(ctxA.destination);
     el.addEventListener('playing',()=>setRadioStatus('playing – '+document.getElementById('station').selectedOptions[0].text));
     el.addEventListener('waiting',()=>setRadioStatus('buffering …'));
     el.addEventListener('error',()=>{setRadioStatus('stream error – not reachable or blocked');document.getElementById('radioBtn').textContent='▶ play';});
-    aud={el,ctx:ctxA,dl,master,an};
+    aud={el,ctx:ctxA,dl,master,an,tap,buf:new Float32Array(4096),snapT:0,snapPk:1};
   }
   aud.el.src=url; aud.ctx.resume();
   setRadioStatus('connecting …');

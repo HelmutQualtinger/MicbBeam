@@ -31,6 +31,8 @@ The file runs directly in the browser (tested with Brave and Chrome); no web ser
 
 Pick a station (Ö1, Ö2 Wien, Ö3, SRF 1/2/3, Rai Radio 1/2/3) and press **▶ play**. The stereo stream is summed to mono (L + R), one copy per microphone is delayed by that microphone's arrival time (from the τ rulers or a click on the plane; the earliest microphone gets 0 µs), and the four copies are summed (÷ 4) and played through the computer's speaker. With all τ = 0 the sound is unchanged; with real delays you hear the comb-filter effect of the array. The streams are played directly in the browser (they must allow cross-origin access); Rai's stream host is entered directly because its redirect lacks CORS headers.
 
+The scope can show the station too: choose signal shape **radio station**. It shows a snapshot of the stream (refreshed 4 times per second) in the four mic channels, shifted by the geometric delays from the test point (plus the steering delays if enabled), and the sum.
+
 ## Files
 
 | File | Content |
