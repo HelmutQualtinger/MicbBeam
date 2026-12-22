@@ -597,8 +597,9 @@ function synthBuffer(shape){      // looped test signal, same definition as on t
     for(let n=0;n<len;n++){const u=n*np/len; x[n]=0.4*(shape==='cont'?Math.cos(2*Math.PI*u):1-4*Math.abs(u-Math.round(u)));}
     return b;
   }
-  const len=Math.round(0.6*fs), b=aud.ctx.createBuffer(1,len,fs), x=b.getChannelData(0), c=len/2;
-  for(let n=0;n<len;n++){const t=(n-c)/fs, e=shape==='tri'?Math.max(0,1-Math.abs(t)/Wt):Math.exp(-((t/sig)**2));
+  // bell: Gaussian envelope 0.5 s wide (±2σ, σ = 0.125 s), repeated every 1.5 s; tri: short triangular burst every 0.6 s
+  const bell=shape==='bell', len=Math.round((bell?1.5:0.6)*fs), b=aud.ctx.createBuffer(1,len,fs), x=b.getChannelData(0), c=len/2;
+  for(let n=0;n<len;n++){const t=(n-c)/fs, e=bell?Math.exp(-0.5*((t/0.125)**2)):Math.max(0,1-Math.abs(t)/Wt);
     x[n]=0.6*e*Math.cos(2*Math.PI*f0*t);}
   return b;
 }
