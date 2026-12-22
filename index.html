@@ -354,6 +354,9 @@ function drawScope(){
   const steer=document.getElementById('steerOn').checked;
   const shapeRaw=document.getElementById('shape').value, shape=shapeRaw.startsWith('radio:')?'radio':shapeRaw;
   const T=1e6/f0, sig=bb?0.35*T:1.5*T, Wt=bb?0.7*T:3*T;     // µs
+  const BS=125000, BT=250000;       // bursts are 0.5 s wide: bell σ = 0.125 s (±2σ), triangle half-width 0.25 s
+  const longB=(shapeRaw==='bell'||shapeRaw==='tri');
+  const envf=shapeRaw==='tri'?(t=>Math.max(0,1-Math.abs(t)/BT)):(t=>Math.exp(-0.5*((t/BS)**2)));
   const osc=t=>Math.cos(2*Math.PI*t/T);
   const triw=t=>{const u=t/T;return 1-4*Math.abs(u-Math.round(u));};   // triangle wave, peak at t=0 like cos
   const snap=shape==='radio'?radioSnap():null;
@@ -366,9 +369,9 @@ function drawScope(){
   const sfun= shape==='radio' ? (rad||(()=>0))
             : shape==='cont' ? osc
             : shape==='ctri' ? triw
-            : shape==='tri'  ? t=>Math.max(0,1-Math.abs(t)/Wt)*osc(t)
-            :                  t=>Math.exp(-((t/sig)**2))*osc(t);
-  const ext = shape==='radio' ? 1000 : (shape==='cont'||shape==='ctri') ? T : shape==='tri' ? Wt : 3*sig;  // half-length of the pulse
+            : shape==='tri'  ? t=>envf(t)*osc(t)
+            :                  t=>envf(t)*osc(t);
+  const ext = shape==='radio' ? 1000 : (shape==='cont'||shape==='ctri') ? T : shape==='tri' ? 1.1*BT : 3*BS;  // half-length of the pulse
   const rF=mics.map(m=>Math.hypot(F.x-m.x,F.y-m.y));
   const rP=mics.map(m=>Math.max(0.5,Math.hypot(P.x-m.x,P.y-m.y)));
   const rFmax=Math.max(...rF);
@@ -381,13 +384,13 @@ function drawScope(){
   const L=170, R=14, top=8, bot=24, lanes=5, lh=(SH-top-bot)/lanes, PW=SW-L-R;
   const X=t=>L+(t-t0)/(t1-t0)*PW;
   // time grid
-  const stp=niceStep(t1-t0);
+  const stp=niceStep(t1-t0), ms=(t1-t0)>5000;
   c.strokeStyle='#263040';c.lineWidth=1;c.fillStyle='#8b96a8';
   for(let t=Math.ceil(t0/stp)*stp;t<=t1;t+=stp){
     c.beginPath();c.moveTo(X(t),top);c.lineTo(X(t),SH-bot);c.stroke();
-    c.fillText(t.toFixed(stp<1?1:0),X(t)-12,SH-8);
+    c.fillText(ms?(t/1000).toFixed(stp<1000?2:0):t.toFixed(stp<1?1:0),X(t)-12,SH-8);
   }
-  c.fillStyle='#ffd166';c.fillText(steer?'t [µs] incl. steer':'t [µs]',8,SH-8);
+  c.fillStyle='#ffd166';c.fillText((ms?'t [ms]':'t [µs]')+(steer?' incl. steer':''),8,SH-8);
   if(steer){                                                  // where a focus-point pulse would sit
     const tf=rFmax/C;
     if(tf>t0&&tf<t1){c.strokeStyle='#ffd166';c.setLineDash([4,4]);c.beginPath();c.moveTo(X(tf),top);c.lineTo(X(tf),SH-bot);c.stroke();c.setLineDash([]);}
@@ -401,9 +404,20 @@ function drawScope(){
     c.stroke();c.lineWidth=1;
     c.strokeStyle='#3a4558';c.beginPath();c.moveTo(0,top+lh*(k+1));c.lineTo(SW,top+lh*(k+1));c.stroke();
   };
+  const bandMode=longB&&T*PW/(t1-t0)<4;     // carrier not resolvable on screen: draw the envelope band
+  const bandTrace=(k,ampl,sh,col)=>{
+    const y0=top+lh*(k+0.5);
+    c.strokeStyle='#2c3646';c.beginPath();c.moveTo(L,y0);c.lineTo(L+PW,y0);c.stroke();
+    c.beginPath();
+    for(let n=0;n<=N;n++){const t=t0+(t1-t0)*n/N,y=y0-ampl*envf(t-sh)*lh*0.4;n?c.lineTo(X(t),y):c.moveTo(X(t),y);}
+    for(let n=N;n>=0;n--){const t=t0+(t1-t0)*n/N,y=y0+ampl*envf(t-sh)*lh*0.4;c.lineTo(X(t),y);}
+    c.closePath();c.fillStyle=col+'66';c.fill();c.strokeStyle=col;c.lineWidth=1.4;c.stroke();c.lineWidth=1;
+    c.strokeStyle='#3a4558';c.beginPath();c.moveTo(0,top+lh*(k+1));c.lineTo(SW,top+lh*(k+1));c.stroke();
+  };
+  if(bandMode){c.fillStyle='#8b96a8';c.font='11px ui-monospace,monospace';c.fillText(`envelope shown – carrier ${f0} Hz not resolved at this time scale`,L+190,top+12);}
   if(shape==='radio'&&!snap){c.fillStyle='#ffd166';c.font='12px ui-monospace,monospace';c.fillText('radio not playing – press ▶ play',L+6,top+26);}
   mics.forEach((m,k)=>{
-    trace(k,t=>amp[k]*sfun(t-arr[k]),micCol[k],1.6);
+    if(bandMode) bandTrace(k,amp[k],arr[k],micCol[k]); else trace(k,t=>amp[k]*sfun(t-arr[k]),micCol[k],1.6);
     const y=top+lh*k;c.fillStyle=micCol[k];c.font='bold 12px ui-monospace,monospace';c.fillText('M'+(k+1),8,y+16);
     c.font='11px ui-monospace,monospace';c.fillStyle='#b8c2d0';
     c.fillText(`r = ${rP[k].toFixed(2)} cm`,8,y+30);
@@ -411,8 +425,14 @@ function drawScope(){
     if(steer)c.fillText(`+ ${comp[k].toFixed(1)} µs steer`,8,y+56);
   });
   const sum=t=>{let v=0;for(let k=0;k<4;k++)v+=amp[k]*sfun(t-arr[k]);return v/4;};
-  let pk=0;for(let n=0;n<=2000;n++)pk=Math.max(pk,Math.abs(sum(t0+(t1-t0)*n/2000)));
-  trace(4,sum,'#ffffff',2.2);
+  let pk=0;
+  if(bandMode){                                               // |Σ w_k e^{-jω·arr_k}| = coherent sum amplitude
+    const w=2*Math.PI/T; let re=0,im=0; for(let k=0;k<4;k++){re+=amp[k]*Math.cos(w*arr[k]);im-=amp[k]*Math.sin(w*arr[k]);}
+    pk=Math.hypot(re,im)/4; bandTrace(4,pk,(lo+hi)/2,'#ffffff');
+  } else {
+    for(let n=0;n<=2000;n++)pk=Math.max(pk,Math.abs(sum(t0+(t1-t0)*n/2000)));
+    trace(4,sum,'#ffffff',2.2);
+  }
   const y=top+lh*4,db=-20*Math.log10(Math.max(pk,1e-6));
   c.fillStyle='#fff';c.font='bold 12px ui-monospace,monospace';c.fillText('SUM / 4',8,y+16);
   c.font='11px ui-monospace,monospace';c.fillStyle='#b8c2d0';
@@ -597,9 +617,9 @@ function synthBuffer(shape){      // looped test signal, same definition as on t
     for(let n=0;n<len;n++){const u=n*np/len; x[n]=0.4*(shape==='cont'?Math.cos(2*Math.PI*u):1-4*Math.abs(u-Math.round(u)));}
     return b;
   }
-  // bell: Gaussian envelope 0.5 s wide (±2σ, σ = 0.125 s), repeated every 1.5 s; tri: short triangular burst every 0.6 s
-  const bell=shape==='bell', len=Math.round((bell?1.5:0.6)*fs), b=aud.ctx.createBuffer(1,len,fs), x=b.getChannelData(0), c=len/2;
-  for(let n=0;n<len;n++){const t=(n-c)/fs, e=bell?Math.exp(-0.5*((t/0.125)**2)):Math.max(0,1-Math.abs(t)/Wt);
+  // bursts are 0.5 s wide: bell σ = 0.125 s (±2σ), triangle half-width 0.25 s; repeated every 1.5 s
+  const bell=shape==='bell', len=Math.round(1.5*fs), b=aud.ctx.createBuffer(1,len,fs), x=b.getChannelData(0), c=len/2;
+  for(let n=0;n<len;n++){const t=(n-c)/fs, e=bell?Math.exp(-0.5*((t/0.125)**2)):Math.max(0,1-Math.abs(t)/0.25);
     x[n]=0.6*e*Math.cos(2*Math.PI*f0*t);}
   return b;
 }
