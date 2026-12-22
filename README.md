@@ -1,115 +1,124 @@
-# MicbBeam – 4-Mikrofon-Array: Laufzeitdifferenzen, Ortung und Fokussierung
+**English** · [Deutsch](README.de.md) · [Italiano](README.it.md)
 
-Interaktive Browser-Simulation eines ebenen Mikrofon-Arrays mit vier Mikrofonen. Sie zeigt,
+# MicbBeam – 4-microphone array: time differences, localisation and focusing
 
-- wie aus den Laufzeitdifferenzen (TDOA) zwischen Mikrofonpaaren Hyperbeln entstehen und wo sich diese schneiden (Ortung der Quelle),
-- wie groß die mögliche Quellfläche bei Messfehlern der Laufzeiten ist,
-- wie stark ein auf einen Punkt fokussiertes Array (Delay-and-Sum) Signale aus anderen Richtungen dämpft,
-- wie die vier Kanalsignale und ihre Summe auf einem Mehrkanal-Oszilloskop aussehen.
+**Live demo:** https://helmutqualtinger.github.io/MicbBeam/
 
-Alles steckt in einer einzigen Datei ohne Abhängigkeiten: `index.html` (HTML, CSS, JavaScript, Canvas).
+Interactive browser simulation of a planar array of four microphones. It shows
 
-## Start
+- how the time differences of arrival (TDOA) between microphone pairs form hyperbolas and where they intersect (source localisation),
+- how large the possible source area is when the delays have measurement errors,
+- how strongly an array focused on one point (delay-and-sum) attenuates signals from other directions,
+- what the four channel signals and their sum look like on a multichannel scope.
+
+Everything is in a single file without dependencies: `index.html` (HTML, CSS, JavaScript, Canvas).
+
+## Getting started
+
+Use the live demo, or open it locally:
 
 ```bash
 open index.html
 ```
 
-Die Datei läuft direkt im Browser (getestet mit Brave und Chrome), ein Webserver ist nicht nötig.
+The file runs directly in the browser (tested with Brave and Chrome); no web server is needed.
 
-## Dateien
+## Files
 
-| Datei | Inhalt |
+| File | Content |
 |---|---|
-| `index.html` | aktuelle Version (4 Mikrofone) |
-| `index_3mics.html` | erste Version mit 3 Mikrofonen im gleichseitigen Dreieck (10 cm) |
-| `index_backup_before_*.html` | Zwischenstände vor größeren Änderungen |
+| `index.html` | current version (4 microphones) |
+| `index_3mics.html` | first version with 3 microphones in an equilateral triangle (10 cm) |
+| `index_backup_before_*.html` | intermediate versions before larger changes |
+| `preview.jpg` | thumbnail (1200 × 630 px) for link previews (Open Graph, Twitter card) |
+| `README.md`, `README.de.md`, `README.it.md` | this description in English, German and Italian |
 
-Die Backup-Dateien enthalten noch einen behobenen Fehler (siehe unten) und sind nur zum Vergleich gedacht.
+The backup files still contain a bug that has since been fixed (see below) and are only meant for comparison.
 
-## Geometrie und Konventionen
+## Geometry and conventions
 
-- Vier Mikrofone M1–M4 an den Ecken eines Quadrats, Seitenlänge einstellbar (2–100 cm, Standard 10 cm), Mittelpunkt im Ursprung.
-- M1 unten links, M2 unten rechts, M3 oben rechts, M4 oben links; Koordinaten in cm, y nach oben.
-- Schallgeschwindigkeit c = 343 m/s = 0,0343 cm/µs.
-- Laufzeitdifferenz eines Paares: τᵢⱼ = tᵢ − tⱼ. Positives τᵢⱼ bedeutet: Mikrofon j hört das Signal zuerst.
+- Four microphones M1–M4 at the corners of a square; side length adjustable (2–100 cm, default 10 cm), centre at the origin.
+- M1 bottom left, M2 bottom right, M3 top right, M4 top left; coordinates in cm, y pointing up.
+- Speed of sound c = 343 m/s = 0.0343 cm/µs.
+- Time difference of a pair: τᵢⱼ = tᵢ − tⱼ. A positive τᵢⱼ means microphone j hears the signal first.
 
-## Bedienung
+## Controls
 
-### Lineale (Laufzeitdifferenzen)
+### Rulers (time differences)
 
-- Sechs Lineale, eines pro Mikrofonpaar: τ12, τ23, τ34, τ13, τ24, τ14, jeweils in µs und als Wegdifferenz Δs in cm.
-- Der Bereich jedes Lineals ist durch den Paarabstand begrenzt (|Δs| < Abstand).
-- **keep consistent** (Standard): nur τ12, τ23, τ34 sind frei, die übrigen werden als Summen berechnet (z. B. τ14 = τ12 + τ23 + τ34). Dann schneiden sich alle sechs Hyperbeln in einem Punkt.
-- Ohne Häkchen sind alle sechs Lineale frei; die Kurven treffen sich dann im Allgemeinen nicht mehr in einem Punkt.
+- The rulers sit in the collapsible block **Delay differences τ**. When collapsed, its header shows the three free values (τ12, τ23, τ34) and keeps them up to date.
+- Six rulers, one per microphone pair: τ12, τ23, τ34, τ13, τ24, τ14, each in µs and as path difference Δs in cm.
+- The range of each ruler is limited by the pair's spacing (|Δs| < spacing).
+- **keep consistent** (default): only τ12, τ23, τ34 are free; the others are computed as sums (e.g. τ14 = τ12 + τ23 + τ34). All six hyperbolas then meet in one point.
+- Unticked, all six rulers are free; the curves then generally no longer meet in one point.
 
-### Ebene
+### Plane
 
-- **Klicken oder Ziehen** auf der Ebene setzt die Quelle; alle Laufzeiten werden daraus berechnet und im Infokasten aufgelistet (Abstände r1–r4, Laufzeiten t1–t4, alle τ).
-- **Mausrad, Zwei-Finger-Scroll, Trackpad-Pinch** zoomen um den Mauszeiger (0,5–80 px/cm). Auf Touchscreens zoomt ein Zwei-Finger-Pinch.
-- **reset view** zentriert die Mikrofone wieder bei 16 px/cm.
-- **Hover**: Ein Tooltip zeigt Position, Abstand zur Quelle, Dämpfung in dB und die Abstände zu allen Mikrofonen.
+- **Click or drag** on the plane to place the source; all delays are computed from it and listed in the info box (distances r1–r4, travel times t1–t4, all τ).
+- **Mouse wheel, two-finger scroll, trackpad pinch** zoom around the pointer (0.5–80 px/cm). On touchscreens a two-finger pinch zooms.
+- **reset view** centres the microphones again at 16 px/cm.
+- **Hover**: a tooltip shows position, distance to the source, attenuation in dB and the distances to all microphones.
 
-### Darstellungsoptionen
+### Display options
 
-| Steuerelement | Wirkung |
+| Control | Effect |
 |---|---|
-| Mic spacing | Seitenlänge des Quadrats (2–100 cm) |
-| dB colour range | oberes Ende der Farbskala (1–20 dB, Standard 6 dB) |
-| animate wavefront | animierte Wellenfront von der Quelle; die Mikrofone blinken beim Eintreffen |
-| show uncertainty area | mögliche Quellfläche bei Laufzeitfehlern |
-| delay error ± | angenommener Fehler pro Laufzeitdifferenz (0–50 µs, Standard 10 µs) |
-| show attenuation (dB) as colour | Farbkarte der Dämpfung |
-| array focused on the source | Farbkarte zeigt die Array-Dämpfung (Delay-and-Sum) statt der reinen Abstandsdämpfung |
-| signal frequency | 200 Hz – 10 kHz, mit Anzeige der Wellenlänge λ |
-| broadband | mittelt über 0,5·f bis 1,5·f; im Oszilloskop werden die Bursts kurz |
-| Reset τ = 0 | setzt alle Laufzeitdifferenzen auf null |
+| Mic spacing | side length of the square (2–100 cm) |
+| dB colour range | upper end of the colour scale (1–20 dB, default 6 dB) |
+| animate wavefront | animated wavefront from the source; the microphones flash when it arrives |
+| show uncertainty area | possible source area for delay errors |
+| delay error ± | assumed error per time difference (0–50 µs, default 10 µs) |
+| show attenuation (dB) as colour | colour map of the attenuation |
+| array focused on the source | colour map shows the array attenuation (delay-and-sum) instead of plain distance loss |
+| signal frequency | 200 Hz – 10 kHz, with the wavelength λ shown |
+| broadband | averages over 0.5·f to 1.5·f; in the scope the bursts become short |
+| Reset τ = 0 | sets all time differences to zero |
 
-### Oszilloskop (unten)
+### Scope (bottom)
 
-- Testsignal wird am Punkt unter dem Mauszeiger ausgesendet (die letzte Position bleibt erhalten und ist als „test point“ markiert).
-- Vier Spuren M1–M4 (Farben wie die Mikrofon-Beschriftungen) mit Laufzeit und 1/r-Amplitude, darunter **SUM / 4** mit Spitzenwert und Dämpfung in dB.
-- **signal shape**: kontinuierlicher Sinus, kontinuierliches Dreieck, Glocken-Burst (Gauß-Hüllkurve), Dreiecks-Burst (Dreieck-Hüllkurve).
-- **apply steering delays**: jeder Kanal wird so verzögert, dass ein Puls vom Fokuspunkt in allen Kanälen gleichzeitig liegt (gelbe gestrichelte Linie). Ohne Häkchen sieht man die rohen Ankunftszeiten.
+- A test signal is emitted at the point under the mouse pointer (the last position is kept and marked as "test point").
+- Four traces M1–M4 (colours as the microphone labels) with travel time and 1/r amplitude, below them **SUM / 4** with peak value and attenuation in dB.
+- **signal shape**: continuous sine, continuous triangle wave, bell-shaped burst (Gaussian envelope), triangular burst (triangle envelope).
+- **apply steering delays**: each channel is delayed so that a pulse from the focus point lines up in all channels (yellow dashed line). Unticked, the raw arrival times are shown.
 
-## Berechnungen
+## Calculations
 
-**Hyperbeln.** Für jedes Paar ist der Ort möglicher Quellen
+**Hyperbolas.** For each pair, the locus of possible sources
 
   rᵢ − rⱼ = c · τᵢⱼ
 
-ein Hyperbelast mit den Mikrofonen als Brennpunkten. Die Schnittpunkte werden numerisch bestimmt (Abtastung einer Kurve, Vorzeichenwechsel der anderen, Bisektion). Ein gemeinsamer Schnitt liegt vor, wenn der größte Restfehler gegenüber allen übrigen Kurven unter 0,15 cm liegt.
+is one branch of a hyperbola with the two microphones as foci. The intersections are found numerically (sampling one curve, detecting a sign change of the other, bisection). A common intersection exists when the largest residual against all other curves is below 0.15 cm.
 
-**Unsicherheitsfläche.** Ein Punkt gehört dazu, wenn für alle sechs Paare gilt
+**Uncertainty area.** A point belongs to it if for all six pairs
 
   |rᵢ − rⱼ − c · τᵢⱼ| ≤ c · Δτ
 
-mit dem eingestellten Fehler Δτ. Die Fläche wird auf einem Raster von 3 px Zellen ausgezählt; reicht sie bis an den Rand der Ansicht, ist die Angabe eine Untergrenze („≥“).
+with the chosen error Δτ. The area is counted on a grid of 3 px cells; if it reaches the edge of the view, the value is a lower bound ("≥").
 
-**Abstandsdämpfung** (Kugelwelle): A = 20 · log₁₀(r / 1 cm).
+**Distance loss** (spherical wave): A = 20 · log₁₀(r / 1 cm).
 
-**Array-Dämpfung** (Delay-and-Sum, fokussiert auf Punkt F, Signal aus Punkt P, Wellenzahl k = 2πf/c):
+**Array attenuation** (delay-and-sum, focused on point F, signal from point P, wavenumber k = 2πf/c):
 
   A(P) = −20 · log₁₀( |Σₖ aₖ · e^(j·k·(rₖ(P) − rₖ(F)))| / Σₖ aₖ ),  aₖ = 1 / rₖ(P)
 
-Im Breitbandmodus wird die Leistung über sechs Frequenzen zwischen 0,5·f und 1,5·f gemittelt.
+In broadband mode the power is averaged over six frequencies between 0.5·f and 1.5·f.
 
-**Oszilloskop.** Der dB-Wert ist die Dämpfung des Spitzenwerts der Summe. Beim kontinuierlichen Sinus stimmt er exakt mit der Farbkarte überein; bei Bursts und beim Dreieck (Obertöne 3f, 5f, …) weicht er davon ab.
+**Scope.** The dB value is the attenuation of the peak of the sum. For the continuous sine it matches the colour map exactly; for bursts and the triangle wave (harmonics 3f, 5f, …) it differs.
 
-## Physikalische Hinweise
+## Physics notes
 
-- Die Keulenbreite folgt etwa λ / D (D = Apertur). Bei 10 cm Seitenlänge ist die Fokussierung unterhalb von ca. 1 kHz kaum wirksam.
-- Ist der Mikrofonabstand größer als λ/2, entstehen Gitterkeulen (Spatial Aliasing); beim Quadrat erscheinen sie als gitterförmiges Muster.
-- Größere Apertur, höhere Frequenz und Breitbandsignale verbessern den Fokus. Adaptive Verfahren (MVDR), nichtlineare Verarbeitung (PHAT) und gelernte Sprachtrennung, wie sie z. B. im MacBook eingesetzt werden, gehen über die hier gezeigte lineare Grenze hinaus.
-- Beim MacBook liefert macOS nur ein bereits verarbeitetes Mono-Signal der eingebauten Mikrofone; für echte Mehrkanal-Messungen ist ein externes Mikrofon-Array nötig (z. B. ReSpeaker, miniDSP UMA-8).
+- The beam width is roughly λ / D (D = aperture). With 10 cm sides, focusing is hardly effective below about 1 kHz.
+- If the microphone spacing exceeds λ/2, grating lobes appear (spatial aliasing); with a square they show up as a lattice pattern.
+- A larger aperture, higher frequency and broadband signals improve the focus. Adaptive methods (MVDR), non-linear processing (PHAT) and learned speech separation, as used e.g. in the MacBook, go beyond the linear limit shown here.
+- On a MacBook, macOS only provides an already processed mono signal of the built-in microphones; real multichannel measurements need an external microphone array (e.g. ReSpeaker, miniDSP UMA-8).
 
-## Behobene Fehler
+## Fixed bugs
 
-- **Mikrofonabstand folgte anderen Reglern.** Seitenleiste und Abstandsregler hatten beide die id `side`; jeder Regler in der Seitenleiste setzte dadurch den Abstand auf seinen eigenen Wert (z. B. 3000 cm bei 3000 Hz), was ein quadratisches Gittermuster erzeugte. Der Regler heißt jetzt `sideLen`.
-- **Hängendes Ziehen.** Ziehen auf der Ebene nutzt jetzt Pointer-Capture und kann nicht mehr „hängen bleiben“.
+- **Microphone spacing followed other sliders.** The side panel and the spacing slider both had the id `side`; every slider in the side panel therefore set the spacing to its own value (e.g. 3000 cm at 3000 Hz), which produced a square lattice pattern. The slider is now called `sideLen`.
+- **Stuck dragging.** Dragging on the plane now uses pointer capture and can no longer get stuck.
 
-## Grenzen
+## Limitations
 
-- Zweidimensionales Modell: Mikrofone und Quelle liegen in einer Ebene, keine Reflexionen, keine Luftdämpfung, ideale Kugelstrahler und -empfänger.
-- Farbkarte und Unsicherheitsfläche werden auf einem Pixelraster berechnet (2–4 px); bei starkem Herauszoomen wird die Flächenangabe gröber.
-- Touch-Pinch ist implementiert, aber nur Mausrad und Trackpad-Pinch wurden getestet.
+- Two-dimensional model: microphones and source lie in one plane; no reflections, no air absorption, ideal omnidirectional sources and receivers.
+- The colour map and the uncertainty area are computed on a pixel grid (2–4 px); when zoomed far out, the area value becomes coarser.
+- Touch pinch is implemented, but only mouse wheel and trackpad pinch have been tested.
