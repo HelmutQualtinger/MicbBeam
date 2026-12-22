@@ -4,6 +4,8 @@
 
 **Live-Demo:** https://helmutqualtinger.github.io/MicbBeam/
 
+<img src="preview.jpg" align="right" width="50%" alt="Illustration: Mikrofon-Array fokussiert Schallwellen">
+
 Interaktive Browser-Simulation eines ebenen Mikrofon-Arrays mit vier Mikrofonen. Sie zeigt,
 
 - wie aus den Laufzeitdifferenzen (TDOA) zwischen Mikrofonpaaren Hyperbeln entstehen und wo sich diese schneiden (Ortung der Quelle),
@@ -22,6 +24,8 @@ open index.html
 ```
 
 Die Datei läuft direkt im Browser (getestet mit Brave und Chrome), ein Webserver ist nicht nötig.
+
+<br clear="right">
 
 ## Dateien
 

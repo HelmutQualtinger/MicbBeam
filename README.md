@@ -4,6 +4,8 @@
 
 **Live demo:** https://helmutqualtinger.github.io/MicbBeam/
 
+<img src="preview.jpg" align="right" width="50%" alt="Illustration: a microphone array focusing sound waves">
+
 Interactive browser simulation of a planar array of four microphones. It shows
 
 - how the time differences of arrival (TDOA) between microphone pairs form hyperbolas and where they intersect (source localisation),
@@ -22,6 +24,8 @@ open index.html
 ```
 
 The file runs directly in the browser (tested with Brave and Chrome); no web server is needed.
+
+<br clear="right">
 
 ## Files
 

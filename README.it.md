@@ -4,6 +4,8 @@
 
 **Demo online:** https://helmutqualtinger.github.io/MicbBeam/
 
+<img src="preview.jpg" align="right" width="50%" alt="Illustrazione: array di microfoni che focalizza onde sonore">
+
 Simulazione interattiva nel browser di un array planare di quattro microfoni. Mostra
 
 - come le differenze dei tempi di arrivo (TDOA) tra coppie di microfoni generano iperboli e dove queste si intersecano (localizzazione della sorgente),
@@ -22,6 +24,8 @@ open index.html
 ```
 
 Il file funziona direttamente nel browser (testato con Brave e Chrome); non serve un server web.
+
+<br clear="right">
 
 ## File
 
